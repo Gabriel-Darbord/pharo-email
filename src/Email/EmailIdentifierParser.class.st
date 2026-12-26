@@ -16,12 +16,32 @@ Class {
 }
 
 { #category : 'converting' }
+EmailIdentifierParser class >> checkedIdentifier: aString [
+	"Signal an error when aString cannot be the identifier of something new: RFC 5322, 3.6.4. It looks like an address."
+
+	| address |
+	address := EmailAddress displayName: nil localPart: (aString copyUpToLast: $@) domain: (aString copyAfterLast: $@).
+	(address isDotAtom and: [ address hasValidDomain ]) ifFalse: [
+		EmailInvalidValue signal: 'This cannot be an identifier: ' , aString printString ].
+	^ aString
+]
+
+{ #category : 'testing' }
+EmailIdentifierParser class >> isWritable: aString [
+	"Whether aString can be between angle brackets on one line. The identifier of a message of somebody else can be against the rules, and an answer names it as it is."
+
+	^ aString isNotEmpty and: [
+			  aString utf8Encoded size < (EmailFieldWriter lineLimit - 2) and: [
+				  aString allSatisfy: [ :each | each asInteger > 32 and: [ each asInteger ~= 127 and: [ ('<>' includes: each) not ] ] ] ] ]
+]
+
+{ #category : 'converting' }
 EmailIdentifierParser class >> textOf: aCollection [
 	"The identifiers as they are written in a header."
 
 	aCollection do: [ :each |
-			(each isNotEmpty and: [ each allSatisfy: [ :character | character asInteger > 32 and: [ ('<>' includes: character) not ] ] ])
-				ifFalse: [ EmailInvalidValue signal: 'This cannot be an identifier: ' , each printString ] ].
+			(self isWritable: each) ifFalse: [
+				EmailInvalidValue signal: 'This cannot be an identifier: ' , (each printString truncateWithElipsisTo: 60) ] ].
 	^ String streamContents: [ :stream | aCollection do: [ :each | stream << '<' << each << '>' ] separatedBy: [ stream space ] ]
 ]
 
@@ -29,6 +49,15 @@ EmailIdentifierParser class >> textOf: aCollection [
 EmailIdentifierParser >> faultKind [
 
 	^ #invalidIdentifier
+]
+
+{ #category : 'testing' }
+EmailIdentifierParser >> hasBothSides: aString [
+	"RFC 5322, 3.6.4 asks for something before and after the @."
+
+	| index |
+	index := aString indexOf: $@.
+	^ index > 1 and: [ index < aString size ]
 ]
 
 { #category : 'parsing' }
@@ -47,12 +76,11 @@ EmailIdentifierParser >> readIdentifierOn: aStream [
 	self peek = $< ifFalse: [ ^ self readWordOn: aStream ].
 	self skip.
 	text := (self readUpToAny: '<>') reject: [ :each | self isSpace: each ].
+	(self hasBothSides: text) ifFalse: [ self fault ].
 	self peek = $>
 		ifTrue: [ self skip ]
 		ifFalse: [ self fault ].
-	text isEmpty
-		ifTrue: [ self fault ]
-		ifFalse: [ aStream nextPut: text ]
+	text ifNotEmpty: [ aStream nextPut: text ]
 ]
 
 { #category : 'private' }

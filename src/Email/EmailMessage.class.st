@@ -166,7 +166,7 @@ EmailMessage >> missingAndDuplicateFieldsDo: aBlock [
 
 { #category : 'questions' }
 EmailMessage >> pictures [
-	"The parts that the page shows by their Content-ID."
+	"The pictures that the page shows by their Content-ID. When two have the same one, the page shows the first, and the other is an attachment. A file that is no picture is an attachment too, also when the page has a link to it."
 
 	| finder identifiers |
 	finder := EmailContentFinder on: self.
@@ -174,7 +174,8 @@ EmailMessage >> pictures [
 		               flatCollect: [ :each | EmailPageWriter identifiersIn: each text ]
 		               as: Set.
 	identifiers ifEmpty: [ ^ #(  ) ].
-	^ finder attachments asArray select: [ :each | each contentId isNotNil and: [ identifiers includes: each contentId ] ]
+	^ finder attachments asArray select: [ :each |
+		  (EmailPageWriter isPicture: each) and: [ (identifiers remove: each contentId ifAbsent: [ nil ]) isNotNil ] ]
 ]
 
 { #category : 'printing' }

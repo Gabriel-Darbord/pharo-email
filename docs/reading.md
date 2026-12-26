@@ -50,11 +50,19 @@ the encoding that the part names.
 | `textToShow` | the text. When there is only a page, it is made from the page |
 | `htmlWithPictures` | the page as one text, with its pictures inside, or a page made from the text |
 | `attachments` | all parts that a program should offer to save |
-| `pictures` | the pictures that belong to the page |
+| `pictures` | the pictures that the page shows |
 
 These answers follow the algorithm of [RFC 8621](https://www.rfc-editor.org/rfc/rfc8621#section-4.1.4),
-with one difference: a picture between two texts is shown, and it is also an
-attachment. So a program that saves the attachments does not lose it.
+with these differences:
+
+- A picture between two texts is shown, and it is also an attachment. So a
+  program that saves the attachments does not lose it.
+- A multipart that the sender marked as an attachment is one attachment, and its
+  parts are not shown.
+- In a `multipart/related`, the parameter `start` names the page (RFC 2387).
+
+A part that the page names, and that is no picture, is an attachment. Pictures of
+an attached message are not used for the page.
 
 `htmlWithPictures` is what the sender wrote. It can have scripts, forms, and
 addresses that tell the sender when it is read. Clean it before you show it.
@@ -137,6 +145,9 @@ than 20 MB.
 - The file must stay as it is while the message is used.
 - `content` and `text` answer the whole content, and so need memory for it.
 - Memory grows with the number of parts and of fields, whatever their size.
+- An attached message in base64 or quoted-printable is decoded into memory when it
+  is asked for, and is kept.
 - `faults` decodes all contents, block by block. `structureFaults` has only what
-  was found while the parts were searched, and takes no time.
+  was found while the parts were searched. It decodes nothing, and so does not
+  have the faults inside an attached message that is encoded.
 - Contents are not kept. Keep the answer of `content` if you need it twice.

@@ -28,7 +28,12 @@ message faults. "#()"
 - `attach:` and `picture:id:` take a file. The file is read when the message is
   written, so it can be large, and it must stay until then.
 - `attachMessage:` attaches another message.
-- `field:put:` adds any other field.
+- When you call `to:`, `cc:`, `bcc:`, `from:` or `replyTo:` again, the addresses
+  are added. For a field that a message has only once, such as the subject, the
+  last call counts.
+- `field:put:` adds any other field. It refuses Content-Type and
+  Content-Transfer-Encoding: the composer writes them for the content.
+- `messageId:` and the names of pictures have the form `left@right`.
 - Without `date:` and `messageId:`, the message gets the current time and a new
   identifier.
 
@@ -44,6 +49,9 @@ message := EmailMessage compose: [ :mail | mail from: 'ana@example.org'; text: '
 What is written follows the standards: lines of at most 76 characters in encoded
 contents and headers, encoded words and names of files in ASCII, and CRLF at the
 end of lines. A boundary is new and random.
+
+A word that cannot be cut, such as a long identifier, has a longer line. No line
+can have more than 998 characters, so a longer word is refused.
 
 ## An answer
 
@@ -84,7 +92,7 @@ message bcc. "#()"
 ```
 
 A value that no correct message can have, such as an address without a domain,
-signals `EmailInvalidValue`.
+or with two dots after each other, signals `EmailInvalidValue`.
 
 ## Change a message
 
@@ -108,6 +116,9 @@ bytes, and the message keeps its line ends.
 - `text:`, `content:type:` and `file:` replace the content of a part.
 - `addPart:` and `removePart:` change the parts of a multipart.
 - `header at:put:`, `header remove:` and `header add:` change the fields.
+
+When a new content has a line that looks like a boundary of the message, the
+message gets a new boundary. Without that, a reader would end the part there.
 
 When you change Content-Type or Content-Transfer-Encoding of a part that was
 read, its body is not read again. To give a part another content, use the
@@ -152,7 +163,8 @@ without encryption, usually on port 587.
 - The message goes to all addresses in To, Cc and Bcc. The text that is sent has
   no field Bcc, and the message keeps it.
 - The sender is the field Sender, or else the first address in From.
-- Nothing is sent when the message has no sender or no recipient, or has bytes
-  that are not ASCII: Pharo cannot tell the server about them. All messages that
-  this project composes are ASCII, except those with an address that is not.
+- Nothing is sent when the message has no sender or no recipient, or when its
+  text or one of the addresses is not ASCII: Pharo cannot tell the server about
+  them. This is so for an address in Bcc too. All messages that this project
+  composes are ASCII, except those with an address that is not.
 - The whole message is in memory while it is sent.

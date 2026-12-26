@@ -28,8 +28,8 @@ message := EmailMessage compose: [ :mail |
 old := message asMailMessage.
 old class. "MailMessage"
 old from. "'ana@example.org'"
-old asEmailMessage subject. "'The café'"
-old asEmailMessage textToShow trim. "'See you there.'"
+(EmailMessage fromMailMessage: old) subject. "'The café'"
+(EmailMessage fromMailMessage: old) textToShow trim. "'See you there.'"
 ```
 
 `asMailMessage` is for a program that wants a `MailMessage`. To send a message,

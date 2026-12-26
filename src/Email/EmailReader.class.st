@@ -31,12 +31,20 @@ Class {
 		'openBodies',
 		'position',
 		'message',
-		'lineFaults'
+		'lineFaults',
+		'encodedDepth'
 	],
 	#category : 'Email-Reading',
 	#package : 'Email',
 	#tag : 'Reading'
 }
+
+{ #category : 'accessing' }
+EmailReader class >> encodedDepthLimit [
+	"How many encoded messages can be inside each other. Each one keeps its decoded bytes, which can be nearly as many as those around it: without a limit, a short message could fill the memory."
+
+	^ 5
+]
 
 { #category : 'private' }
 EmailReader >> abandonMultipart: aMultipartBody [
@@ -99,11 +107,19 @@ EmailReader >> closePartsUpTo: aPart at: anOffset [
 			part := part parent ]
 ]
 
+{ #category : 'configuring' }
+EmailReader >> encodedDepth: anInteger [
+	"The source is the content of a message that is encoded, in so many encoded messages with it."
+
+	encodedDepth := anInteger
+]
+
 { #category : 'initialization' }
 EmailReader >> initialize [
 
 	super initialize.
-	malformedLineStartsBody := true
+	malformedLineStartsBody := true.
+	encodedDepth := 0
 ]
 
 { #category : 'testing' }
@@ -141,16 +157,20 @@ EmailReader >> newBodyAt: anOffset [
 	value := part contentTypeValue.
 	segment := EmailSegment source: source start: anOffset stop: anOffset.
 	(value value beginsWith: 'multipart/') ifTrue: [ ^ self newMultipartBody: value at: segment ].
-	(#( 'message/rfc822' 'message/global' ) includes: value value) ifTrue: [ ^ self newMessageBodyAt: segment ].
-	^ EmailEncodedBody on: segment
+	(#( 'message/rfc822' 'message/global' ) includes: value value) ifFalse: [ ^ EmailEncodedBody on: segment ].
+	^ self isEncoded
+		  ifTrue: [ self newEncodedMessageBody: value at: segment ]
+		  ifFalse: [ EmailMessageBody on: EmailMessage new ]
 ]
 
 { #category : 'private' }
-EmailReader >> newMessageBodyAt: aSegment [
+EmailReader >> newEncodedMessageBody: aValue at: aSegment [
+	"Only message/global can be encoded: RFC 6532, 3.7, and RFC 2046, 5.2.1."
 
-	self isEncoded ifFalse: [ ^ EmailMessageBody on: EmailMessage new ].
-	part addFault: #encodedStructure at: part segment start.
-	^ EmailEncodedMessageBody on: aSegment
+	aValue value = 'message/global' ifFalse: [ part addFault: #encodedStructure at: part segment start ].
+	encodedDepth < self class encodedDepthLimit ifTrue: [ ^ EmailEncodedMessageBody on: aSegment depth: encodedDepth + 1 ].
+	part addFault: #tooManyEncodedMessages at: part segment start.
+	^ EmailEncodedBody on: aSegment
 ]
 
 { #category : 'private' }

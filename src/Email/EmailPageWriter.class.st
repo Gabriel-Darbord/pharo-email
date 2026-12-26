@@ -5,12 +5,12 @@ I write a message as one page. An address `cid:` in the page names a part of the
 | message |
 message := EmailMessage compose: [ :mail |
 	mail
-		html: '<img src=""""cid:dot@example.org"""">';
+		html: '<img src=cid:dot@example.org>';
 		picture: #[ 1 2 3 ] type: 'image/png' id: 'dot@example.org' ].
-EmailPageWriter pageOf: message. ""'<img src=""""data:image/png;base64,AQID"""">'""
+EmailPageWriter pageOf: message. ""'<img src=data:image/png;base64,AQID>'""
 ```
 
-Only pictures are put in the page. A short message can name the same large picture many times: when the pictures in the page have #sizeLimit characters, I leave the other addresses as they are.
+Only pictures of the message itself are put in the page, and not those of an attached message. A short message can name the same large picture many times: when the pictures in the page have #sizeLimit characters, I leave the other addresses as they are.
 "
 Class {
 	#name : 'EmailPageWriter',
@@ -28,8 +28,9 @@ Class {
 
 { #category : 'private' }
 EmailPageWriter class >> decodePercent: aString [
+	"A plus is a plus here. It is a space only in the forms of the web."
 
-	^ [ aString urlDecoded ]
+	^ [ (aString copyReplaceAll: '+' with: '%2B') urlDecoded ]
 		  on: Error
 		  do: [ :error | error return: aString ]
 ]
@@ -64,6 +65,16 @@ EmailPageWriter class >> isAddressEnd: aCharacter [
 	^ aCharacter isSeparator or: [ '"''<>()' includes: aCharacter ]
 ]
 
+{ #category : 'testing' }
+EmailPageWriter class >> isPicture: aPart [
+	"Whether aPart can be in a page. The type comes from the message, so it could have a character that ends the address."
+
+	| type |
+	type := aPart contentType.
+	^ (type beginsWith: 'image/') and: [
+		  (type allButFirst: 6) allSatisfy: [ :each | each asInteger < 127 and: [ each isAlphaNumeric or: [ '.+-' includes: each ] ] ] ]
+]
+
 { #category : 'converting' }
 EmailPageWriter class >> pageOf: aMessage [
 
@@ -81,28 +92,21 @@ EmailPageWriter >> addressNamed: anIdentifier [
 	"The address with the picture inside, or nil."
 
 	^ pictures at: anIdentifier ifPresent: [ :part |
-			  (addresses at: anIdentifier ifAbsentPut: [ self addressOf: part ]) ifNotNil: [ :address |
-				  address size <= room ifTrue: [ address ] ] ]
+			  | address |
+			  address := addresses at: anIdentifier ifAbsentPut: [ self addressOf: part ].
+			  address size <= room ifTrue: [ address ] ]
 ]
 
 { #category : 'private' }
-EmailPageWriter >> addressOf: aPart [
-	"Nil when aPart is not a picture. The type comes from the message, so it could have a character that ends the address."
+EmailPageWriter >> addressOf: aPicture [
 
-	| type |
-	type := aPart contentType.
-	((type beginsWith: 'image/') and: [
-		 (type allButFirst: 6) allSatisfy: [ :each | each asInteger < 127 and: [ each isAlphaNumeric or: [ '.+-' includes: each ] ] ] ])
-		ifFalse: [ ^ nil ].
-	^ String streamContents: [ :stream | stream << 'data:' << type << ';base64,' << aPart content base64Encoded ]
+	^ String streamContents: [ :stream | stream << 'data:' << aPicture contentType << ';base64,' << aPicture content base64Encoded ]
 ]
 
 { #category : 'converting' }
 EmailPageWriter >> pageOf: aMessage [
 
-	pictures := (aMessage allParts reject: [ :each | each contentId isNil ])
-		            collect: [ :each | each contentId -> each ]
-		            as: Dictionary.
+	pictures := aMessage pictures collect: [ :each | each contentId -> each ] as: Dictionary.
 	addresses := Dictionary new.
 	room := self class sizeLimit.
 	^ String streamContents: [ :stream |
@@ -135,10 +139,10 @@ EmailPageWriter >> writePart: aPart [
 
 	aPart contentType = 'text/html' ifTrue: [ ^ self writePage: aPart text ].
 	aPart contentType = 'text/plain' ifTrue: [ ^ self writeText: aPart text ].
-	(self addressOf: aPart) ifNotNil: [ :address |
-			output << '<img src="'.
-			self writeAddress: address.
-			output << '">' ]
+	(self class isPicture: aPart) ifFalse: [ ^ self ].
+	output << '<img src="'.
+	self writeAddress: (self addressOf: aPart).
+	output << '">'
 ]
 
 { #category : 'private' }

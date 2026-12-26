@@ -89,16 +89,15 @@ EmailAddress >> domain [
 	^ domain
 ]
 
-{ #category : 'private' }
+{ #category : 'testing' }
 EmailAddress >> hasValidDomain [
-	"A domain can be the number of a computer in brackets: [192.0.2.1]."
+	"Words with a dot between them, or the number of a computer in brackets, such as [192.0.2.1]: RFC 5322, 3.4.1."
 
-	| text |
-	text := (domain size > 2 and: [ domain first = $[ and: [ domain last = $] ] ])
-		        ifTrue: [ (domain copyFrom: 2 to: domain size - 1) copyWithout: $: ]
-		        ifFalse: [ domain ].
-	^ text isNotEmpty and: [
-		  text noneSatisfy: [ :each | each asInteger < 33 or: [ each asInteger = 127 or: [ '<>()@,;:\"[]' includes: each ] ] ] ]
+	domain ifNil: [ ^ false ].
+	(domain size > 2 and: [ domain first = $[ and: [ domain last = $] ] ]) ifTrue: [
+			^ (domain copyFrom: 2 to: domain size - 1) noneSatisfy: [ :each |
+				  each asInteger < 33 or: [ each asInteger = 127 or: [ '<>()@,;\"[]' includes: each ] ] ] ].
+	^ (domain splitOn: $.) allSatisfy: [ :word | word isNotEmpty and: [ EmailHeaderScanner isAtom: word ] ]
 ]
 
 { #category : 'comparing' }
@@ -116,11 +115,10 @@ EmailAddress >> isDotAtom [
 
 { #category : 'testing' }
 EmailAddress >> isValid [
-	"Whether I have both parts, and no character in them that would end the address."
+	"Whether I have both parts, a domain that follows the standard, and no character that would end the address."
 
-	^ domain isNotNil and: [
-			  self hasValidDomain and: [
-				  localPart isNotEmpty and: [ localPart noneSatisfy: [ :each | each asInteger < 32 or: [ each asInteger = 127 ] ] ] ] ]
+	^ self hasValidDomain and: [
+		  localPart isNotEmpty and: [ localPart noneSatisfy: [ :each | each asInteger < 32 or: [ each asInteger = 127 ] ] ] ]
 ]
 
 { #category : 'accessing' }

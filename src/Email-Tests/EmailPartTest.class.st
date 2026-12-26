@@ -135,6 +135,37 @@ EmailPartTest >> testChangeOfAText [
 ]
 
 { #category : 'tests' }
+EmailPartTest >> testChangedMessageThatWasEncoded [
+	"All ways to get the content give the changed message."
+
+	| old |
+	old := self crlf: 'Subject: Hello||Text'.
+	#( 'message/rfc822' 'message/global' ) do: [ :type |
+			| message part copy file |
+			message := self read: ('Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: {1}
+Content-Transfer-Encoding: base64
+
+{2}
+--b--
+' format: {
+						            type.
+						            old asByteArray base64Encoded }).
+			part := message parts first.
+			self assert: part attachedMessage subject equals: 'Hello'.
+			self assert: part content asString equals: old.
+			part attachedMessage header at: 'Subject' put: 'Edited'.
+			copy := EmailMessage fromBytes: message asByteArray.
+			self assert: copy parts first attachedMessage subject equals: 'Edited'.
+			self assert: (EmailMessage fromBytes: part content) subject equals: 'Edited'.
+			file := FileSystem memory root / 'message.eml'.
+			part saveTo: file.
+			self assert: (EmailMessage fromFile: file) subject equals: 'Edited' ]
+]
+
+{ #category : 'tests' }
 EmailPartTest >> testLongNameOfAFile [
 
 	| part |
@@ -171,6 +202,86 @@ EmailPartTest >> testNamesOfFiles [
 ]
 
 { #category : 'tests' }
+EmailPartTest >> testNewPartThatHasTheBoundary [
+
+	| message copy field |
+	message := self read: 'Content-Type: multipart/mixed; boundary=b
+
+--b
+
+Hello
+--b--
+'.
+	message addPart: (self read: 'Content-Type: multipart/mixed; boundary=b
+
+--b
+
+Other
+--b--
+').
+	copy := EmailMessage fromBytes: message asByteArray.
+	self assertEmpty: (copy faults reject: [ :each | each kind = #missingField ]).
+	self assert: copy parts size equals: 2.
+	self assert: copy parts second parts first text equals: 'Other'.
+	"The name of a field can look like a boundary too."
+	message := self read: 'Content-Type: multipart/mixed; boundary="b:"
+
+--b:
+
+Hello
+--b:--
+'.
+	field := EmailField name: '--b' text: 'x'.
+	message parts first header add: field.
+	copy := EmailMessage fromBytes: message asByteArray.
+	self assert: copy parts size equals: 1.
+	self assert: copy parts first text equals: 'Hello'
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testNewTextThatHasTheBoundary [
+	"The message gets another boundary, else the text ends at the wrong line."
+
+	| text message copy |
+	text := 'Content-Type: multipart/mixed; boundary=a
+
+--a
+Content-Type: multipart/mixed; boundary=b
+
+--b
+
+Hello
+--b--
+--a
+
+Last
+--a--
+'.
+	#( 'one
+--b--
+two' 'one
+--a--
+two' '--a
+two
+--b' ) do: [ :new |
+			message := self read: text.
+			message parts first parts first text: new.
+			copy := EmailMessage fromBytes: message asByteArray.
+			self assertEmpty: (copy faults reject: [ :each | each kind = #missingField ]).
+			self assert: copy parts size equals: 2.
+			self assert: copy parts first parts first text lines equals: new lines.
+			self assert: copy parts second text equals: 'Last' ].
+	"No other text changes a boundary: `--` starts a signature too."
+	message := self read: text.
+	message parts first parts first text: 'one
+-- 
+two --a'.
+	copy := EmailMessage fromBytes: message asByteArray.
+	self assert: copy body boundary equals: 'a'.
+	self assert: copy parts first body boundary equals: 'b'
+]
+
+{ #category : 'tests' }
 EmailPartTest >> testSaveIn [
 
 	| directory part |
@@ -190,6 +301,32 @@ EmailPartTest >> testSaveToReplacesAFile [
 	file binaryWriteStreamDo: [ :stream | stream nextPutAll: #[ 9 9 9 9 ] ].
 	(EmailPart content: #[ 1 ] type: 'application/octet-stream') saveTo: file.
 	self assert: (file binaryReadStreamDo: [ :stream | stream upToEnd ]) equals: #[ 1 ]
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testStructureFaultsDecodeNothing [
+
+	| text message body |
+	text := 'Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: text/html
+
+<p>Hi</p>
+--b
+Content-Type: message/global
+Content-Transfer-Encoding: base64
+
+{1}
+--b--
+' format: { 'no field here' asByteArray base64Encoded }.
+	message := self read: text.
+	body := message parts second body.
+	message structureFaults.
+	message htmlWithPictures.
+	self assert: (body instVarNamed: 'message') isNil.
+	message faults do: [ :each | self deny: each kind equals: #encodedStructure ].
+	self assert: (message faults anySatisfy: [ :each | each part = message parts second attachedMessage ])
 ]
 
 { #category : 'tests' }

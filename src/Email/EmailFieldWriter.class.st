@@ -8,6 +8,7 @@ I write a field: I fold its lines at 76 characters, and encode what is not ASCII
 - A text is written with encoded words (RFC 2047). I never cut a character between two words.
 - The names of addresses are written as words, in quotes, or as encoded words.
 - A parameter that is long or not ASCII is written in pieces (RFC 2231).
+- A word that cannot be cut, such as an address, can make a longer line. One that does not fit in the 998 bytes of a line is refused.
 - A line break in a text becomes a space. So a text that comes from somebody else cannot add a field.
 
 An address that is not ASCII is written in UTF-8 (RFC 6532). Only a server with the extension SMTPUTF8 takes such a message.
@@ -48,6 +49,15 @@ EmailFieldWriter class >> fieldNamed: aName addresses: aCollection [
 ]
 
 { #category : 'instance creation' }
+EmailFieldWriter class >> fieldNamed: aName identifiers: aCollection [
+
+	| writer |
+	writer := self named: aName.
+	writer writeWords: (EmailIdentifierParser textOf: aCollection).
+	^ writer field
+]
+
+{ #category : 'instance creation' }
 EmailFieldWriter class >> fieldNamed: aName text: aString [
 	"A field whose value is written as its name needs: addresses in To, parameters in Content-Type, a text in Subject."
 
@@ -68,9 +78,9 @@ EmailFieldWriter class >> fieldNamed: aName value: aString parameters: aDictiona
 
 { #category : 'testing' }
 EmailFieldWriter class >> isToken: aString [
-	"Whether aString can be the name of a parameter."
+	"Whether aString can be the name of a parameter, or a type. The names in use are short, and one that fills a line cannot be written."
 
-	^ aString isNotEmpty and: [ aString allSatisfy: [ :each | self isTokenCharacter: each ] ]
+	^ (aString size between: 1 and: 200) and: [ aString allSatisfy: [ :each | self isTokenCharacter: each ] ]
 ]
 
 { #category : 'testing' }
@@ -87,10 +97,18 @@ EmailFieldWriter class >> isValue: aString [
 	^ (aString splitOn: $/) allSatisfy: [ :each | self isToken: each ]
 ]
 
+{ #category : 'accessing' }
+EmailFieldWriter class >> lineLimit [
+	"How many bytes a line can have without its line end: RFC 5322, 2.1.1."
+
+	^ 998
+]
+
 { #category : 'instance creation' }
 EmailFieldWriter class >> named: aString [
 
-	(aString isNotEmpty and: [ aString allSatisfy: [ :each | (each asInteger between: 33 and: 126) and: [ each ~= $: ] ] ]) ifFalse: [
+	((aString size between: 1 and: self lineLimit - 1) and: [
+		 aString allSatisfy: [ :each | (each asInteger between: 33 and: 126) and: [ each ~= $: ] ] ]) ifFalse: [
 		EmailInvalidValue signal: 'This cannot be the name of a field: ' , aString printString ].
 	^ self new setName: aString
 ]
@@ -238,10 +256,12 @@ EmailFieldWriter >> putEncoded: aString [
 
 { #category : 'writing' }
 EmailFieldWriter >> putWord: aString [
-	"Write a space and aString, on a new line when the word does not fit. All text goes through here, so no line break can come from a word."
+	"Write a space and aString, on a new line when the word does not fit. All text goes through here, so no line break can come from a word, and no line is longer than the standard allows."
 
 	| word |
 	word := self class withoutLineBreaks: aString.
+	word utf8Encoded size < self class lineLimit ifFalse: [
+		EmailInvalidValue signal: 'This is too long for a line of a message: ' , (aString truncateWithElipsisTo: 60) ].
 	word size > self room ifTrue: [
 			stream crlf.
 			column := 0 ].
@@ -249,6 +269,12 @@ EmailFieldWriter >> putWord: aString [
 		space;
 		nextPutAll: word.
 	column := column + 1 + word size
+]
+
+{ #category : 'private' }
+EmailFieldWriter >> quoted: aString [
+
+	^ String streamContents: [ :output | EmailHeaderScanner quote: aString on: output ]
 ]
 
 { #category : 'accessing' }
@@ -355,31 +381,30 @@ EmailFieldWriter >> writeLiterals: aByteArray on: aStream [
 EmailFieldWriter >> writeName: aString suffix: aSuffix [
 	"The name of an address or of a group: words, or a quoted string, or encoded words. A space must follow an encoded word: RFC 2047, 5."
 
-	| words |
+	| words quoted |
 	words := aString splitOn: Character space.
 	(words allSatisfy: [ :each | (self mustEncode: each) not and: [ each isNotEmpty and: [ EmailHeaderScanner isAtom: each ] ] ])
 		ifTrue: [
 				words allButLastDo: [ :each | self putWord: each ].
 				^ self putWord: words last , aSuffix ].
-	(self mustEncode: aString) ifFalse: [
-			^ self putWord: (String streamContents: [ :output |
-						   EmailHeaderScanner quote: aString on: output.
-						   output << aSuffix ]) ].
+	quoted := self quoted: aString.
+	((self mustEncode: aString) or: [ quoted size > 70 ]) ifFalse: [ ^ self putWord: quoted , aSuffix ].
 	self putEncoded: aString.
 	aSuffix ifNotEmpty: [ self putWord: aSuffix ]
 ]
 
 { #category : 'writing' }
 EmailFieldWriter >> writeParameter: aName value: aString suffix: aSuffix [
+	"A text that would make a long line is written in pieces. The backslashes in a quoted text count."
 
+	| written |
 	(self class isToken: aName) ifFalse: [ EmailInvalidValue signal: 'This cannot be the name of a parameter: ' , aName printString ].
-	((self mustEncode: aString) or: [ aName size + aString size > 70 ]) ifTrue: [ ^ self writeEncodedParameter: aName value: aString suffix: aSuffix ].
-	self putWord: (String streamContents: [ :output |
-				 output << aName << '='.
-				 (self class isToken: aString)
-					 ifTrue: [ output << aString ]
-					 ifFalse: [ EmailHeaderScanner quote: aString on: output ].
-				 output << aSuffix ])
+	written := (self class isToken: aString)
+		           ifTrue: [ aString ]
+		           ifFalse: [ self quoted: aString ].
+	((self mustEncode: aString) or: [ aName size + written size > 72 ]) ifTrue: [
+		^ self writeEncodedParameter: aName value: aString suffix: aSuffix ].
+	self putWord: (String streamContents: [ :output | output << aName << '=' << written << aSuffix ])
 ]
 
 { #category : 'writing' }

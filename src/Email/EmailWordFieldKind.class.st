@@ -29,6 +29,10 @@ EmailWordFieldKind >> check: aString onFault: aBlock [
 
 { #category : 'writing' }
 EmailWordFieldKind >> write: aString with: aFieldWriter [
+	"A date or an identifier that a reader could not read is refused."
 
+	self
+		check: aString
+		onFault: [ :kind | EmailInvalidValue signal: 'This value cannot be read: ' , (aString printString truncateWithElipsisTo: 60) ].
 	aFieldWriter writeWords: aString
 ]

@@ -36,7 +36,7 @@ EmailHeader >> add: aField [
 	"Add a field after the last one, also when the header has one with the same name."
 
 	lines add: aField.
-	part changed.
+	self changedBy: aField.
 	^ aField
 ]
 
@@ -49,7 +49,7 @@ EmailHeader >> addFirst: aField [
 	lines add: aField beforeIndex: (index = 0
 			 ifTrue: [ lines size + 1 ]
 			 ifFalse: [ index ]).
-	part changed.
+	self changedBy: aField.
 	^ aField
 ]
 
@@ -92,6 +92,14 @@ EmailHeader >> at: aName putValue: aString parameters: aDictionary [
 	"For a field such as Content-Type."
 
 	self replace: (EmailField name: aName value: aString parameters: aDictionary)
+]
+
+{ #category : 'private' }
+EmailHeader >> changedBy: aField [
+	"A name such as `--b` is allowed, and is the delimiter of a multipart with the boundary `b:`."
+
+	part changed.
+	(aField name beginsWith: '--') ifTrue: [ part protectBoundariesFrom: part ]
 ]
 
 { #category : 'reading' }
@@ -188,7 +196,7 @@ EmailHeader >> replace: aField [
 				         each == old
 					         ifTrue: [ aField ]
 					         ifFalse: [ each ] ].
-	part changed.
+	self changedBy: aField.
 	^ aField
 ]
 

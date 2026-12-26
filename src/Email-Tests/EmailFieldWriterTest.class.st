@@ -64,6 +64,32 @@ EmailFieldWriterTest >> testGroups [
 ]
 
 { #category : 'tests' }
+EmailFieldWriterTest >> testInvalidDatesAndIdentifiers [
+
+	{
+		('Date' -> 'soon').
+		('Date' -> 'Fri, 21 Nov 1997 09:55:06 +0060').
+		('Message-ID' -> 'missing').
+		('Message-ID' -> '<missing>') } do: [ :each |
+		self should: [ EmailField name: each key text: each value ] raise: EmailInvalidValue ].
+	#( 'missing' '@example.org' 'a@' 'a b@example.org' 'a@b@example.org' 'a@example..org' '' ) do: [ :each |
+		self should: [ EmailIdentifierParser checkedIdentifier: each ] raise: EmailInvalidValue ]
+]
+
+{ #category : 'tests' }
+EmailFieldWriterTest >> testInvalidDomains [
+	"RFC 5322, 3.4.1: there is a word on each side of a dot."
+
+	#( 'dept..example.com' '.example.com' 'example.com.' '[' 'a b' '' ) do: [ :each |
+			| address |
+			address := EmailAddress displayName: nil localPart: 'zoe' domain: each.
+			self deny: address isValid.
+			self should: [ EmailField name: 'To' addresses: { address } ] raise: EmailInvalidValue ].
+	#( 'example.com' 'localhost' '[192.0.2.1]' '[IPv6:2001:db8::1]' 'bücher.example' ) do: [ :each |
+		self assert: (EmailAddress displayName: nil localPart: 'zoe' domain: each) isValid ]
+]
+
+{ #category : 'tests' }
 EmailFieldWriterTest >> testInvalidNamesAndAddresses [
 
 	{
@@ -96,11 +122,12 @@ EmailFieldWriterTest >> testLineBreakCannotAddAField [
 		(EmailField name: 'To' addresses: { (EmailAddress displayName: attack localPart: 'a' domain: 'example.org') }).
 		(EmailField name: 'Content-Type' value: 'text/plain' parameters: { ('name' -> attack) } asDictionary).
 		(EmailField name: 'X-Note' text: attack).
-		(EmailField name: 'References' text: attack) } do: [ :field |
+		(EmailField name: 'Received' text: attack) } do: [ :field |
 			| message |
 			message := EmailMessage fromBytes: field bytes.
 			self assert: message header fields size equals: 1.
-			self assertEmpty: message content ]
+			self assertEmpty: message content ].
+	self should: [ EmailField name: 'References' text: attack ] raise: EmailInvalidValue
 ]
 
 { #category : 'tests' }
@@ -111,6 +138,24 @@ EmailFieldWriterTest >> testLongTextIsFolded [
 		with: 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen'
 		isWrittenAs: #( 'Subject: one two three four five six seven eight nine ten eleven twelve'
 			   ' thirteen fourteen' )
+]
+
+{ #category : 'tests' }
+EmailFieldWriterTest >> testLongWords [
+	"A line has at most 998 bytes: RFC 5322, 2.1.1."
+
+	| identifier field |
+	identifier := (String new: 983 withAll: $m) , '@example.org'.
+	field := EmailField name: 'Message-ID' identifiers: { identifier }.
+	self assert: (field bytes asString lines collect: [ :each | each size ] as: Array) equals: #( 11 998 ).
+	self assert: field identifiers asArray equals: { identifier }.
+	{
+		[ EmailField name: 'Message-ID' identifiers: { ('m' , identifier) } ].
+		[ EmailField name: 'Received' text: (String new: 998 withAll: $x) ].
+		[ EmailField name: 'To' text: (String new: 1000 withAll: $x) , '@example.org' ].
+		[ EmailField name: (String new: 998 withAll: $X) text: 'x' ].
+		[ EmailField name: 'Content-Type' value: 'text/' , (String new: 1000 withAll: $x) parameters: Dictionary new ] } do: [ :each |
+		self should: each raise: EmailInvalidValue ]
 ]
 
 { #category : 'tests' }
@@ -163,6 +208,23 @@ EmailFieldWriterTest >> testPlainText [
 
 	self assert: 'Subject' with: 'Hello  ' trimBoth isWrittenAs: #( 'Subject: Hello' ).
 	self assert: 'Subject' with: '' isWrittenAs: #( 'Subject:' )
+]
+
+{ #category : 'tests' }
+EmailFieldWriterTest >> testQuotedTextsMakeShortLines [
+	"A backslash goes before each of these characters."
+
+	'"\' do: [ :character |
+			| text field address |
+			#( 30 35 60 ) do: [ :size |
+					text := String new: size withAll: character.
+					field := EmailField name: 'Content-Disposition' value: 'attachment' parameters: { ('filename' -> text) } asDictionary.
+					self assert: (field parameterizedValue at: 'filename') equals: text.
+					field bytes asString lines do: [ :each | self assert: each size <= 76 ].
+					address := EmailAddress displayName: text localPart: 'ana' domain: 'example.org'.
+					field := EmailField name: 'To' addresses: { address }.
+					self assert: field addresses equals: { address }.
+					field bytes asString lines do: [ :each | self assert: each size <= 76 ] ] ]
 ]
 
 { #category : 'tests' }

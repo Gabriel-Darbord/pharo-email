@@ -100,7 +100,9 @@ EmailPart >> addPart: aPart [
 	"Add a part after the last one. When I am not a multipart, my content becomes the first part of one."
 
 	| parts |
-	self isMultipart ifTrue: [ ^ self putParts: (self parts copyWith: aPart) ].
+	self isMultipart ifTrue: [
+			self putParts: (self parts copyWith: aPart).
+			^ self protectBoundariesFrom: aPart ].
 	parts := OrderedCollection new.
 	body isEmpty ifFalse: [
 			parts add: EmailPart new.
@@ -117,7 +119,13 @@ EmailPart >> allParts [
 
 { #category : 'enumerating' }
 EmailPart >> allPartsDo: aBlock [
-	"Give me and all parts under me to aBlock, in the order of the source, and also those of attached messages."
+	"Give me and all parts under me to aBlock, in the order of the source, and also those of attached messages. This decodes attached messages that are encoded."
+
+	self allPartsDo: aBlock childrenOf: [ :each | each children ]
+]
+
+{ #category : 'private' }
+EmailPart >> allPartsDo: aBlock childrenOf: anotherBlock [
 
 	| waiting |
 	waiting := OrderedCollection with: self.
@@ -125,7 +133,7 @@ EmailPart >> allPartsDo: aBlock [
 			| next |
 			next := waiting removeLast.
 			aBlock value: next.
-			next children reverseDo: [ :each | waiting addLast: each ] ]
+			(anotherBlock value: next) reverseDo: [ :each | waiting addLast: each ] ]
 ]
 
 { #category : 'converting' }
@@ -148,7 +156,8 @@ EmailPart >> attachedMessage: aMessage [
 	header at: 'Content-Type' put: 'message/rfc822'.
 	self putBody: (EmailMessageBody on: aMessage) encoding: (aMessage isAscii
 			 ifTrue: [ '7bit' ]
-			 ifFalse: [ '8bit' ])
+			 ifFalse: [ '8bit' ]).
+	self protectBoundariesFrom: self
 ]
 
 { #category : 'accessing' }
@@ -202,7 +211,8 @@ EmailPart >> content: aByteArray type: aString [
 	header at: 'Content-Type' put: aString.
 	self putBody: (EmailPlainBody on: (EmailSegment on: aByteArray)) encoding: ((self contentType beginsWith: 'text/')
 			 ifTrue: [ EmailContentEncoder bestEncodingFor: aByteArray ]
-			 ifFalse: [ 'base64' ])
+			 ifFalse: [ 'base64' ]).
+	self protectBoundariesFrom: self
 ]
 
 { #category : 'accessing' }
@@ -240,8 +250,9 @@ EmailPart >> contentId [
 
 { #category : 'changing' }
 EmailPart >> contentId: aString [
+	"The identifier that a page uses for me, without angle brackets. It has the form of an address: 'plan@example.org'."
 
-	header at: 'Content-ID' put: (EmailIdentifierParser textOf: { aString })
+	header replace: (EmailField name: 'Content-ID' identifiers: { (EmailIdentifierParser checkedIdentifier: aString) })
 ]
 
 { #category : 'accessing' }
@@ -285,6 +296,18 @@ EmailPart >> dispositionParameters [
 	"The parameters that a new field Content-Disposition keeps."
 
 	^ (header fieldNamed: 'Content-Disposition') ifNil: [ OrderedDictionary new ] ifNotNil: [ :field | field parameterizedValue writableParameters ]
+]
+
+{ #category : 'private' }
+EmailPart >> enclosingMultiparts [
+	"The multiparts whose lines are around mine, from the inside to the outside. An encoded message hides my lines from those around it."
+
+	^ Array streamContents: [ :stream |
+			  | each |
+			  each := parent.
+			  [ each isNil or: [ each body isEncodedContent ] ] whileFalse: [
+					  each isMultipart ifTrue: [ stream nextPut: each ].
+					  each := each parent ] ]
 ]
 
 { #category : 'private' }
@@ -458,7 +481,8 @@ EmailPart >> multipart: aSubtype parts: aCollection [
 	self
 		putMultipart: 'multipart/' , aSubtype
 		parameters: OrderedDictionary new
-		body: (EmailMultipartBody boundary: self newBoundary parts: aCollection)
+		body: (EmailMultipartBody boundary: self newBoundary parts: aCollection).
+	self protectBoundariesFrom: self
 ]
 
 { #category : 'private' }
@@ -547,6 +571,19 @@ EmailPart >> printOn: aStream [
 
 	super printOn: aStream.
 	aStream << ' (' << self contentType << ')'
+]
+
+{ #category : 'changing' }
+EmailPart >> protectBoundariesFrom: aPart [
+	"The bytes of aPart, which is me or a part in me, are new. When one of its lines is a delimiter of a multipart that I am in, a reader would cut the part there: such a multipart gets a new boundary."
+
+	| outer finder found |
+	outer := self enclosingMultiparts.
+	outer ifEmpty: [ ^ self ].
+	finder := EmailBoundaryFinder on: (outer collect: [ :each | each body ]).
+	aPart writeOn: finder.
+	found := finder boundaries.
+	outer do: [ :each | (found includes: each body boundary) ifTrue: [ each putParts: each parts ] ]
 ]
 
 { #category : 'private' }
@@ -683,9 +720,12 @@ EmailPart >> stop: anOffset [
 
 { #category : 'faults' }
 EmailPart >> structureFaults [
-	"What the reader found when it looked for the parts. The answer costs nothing."
+	"What the reader found when it looked for the parts. This decodes nothing, so an attached message that is encoded has its own answer: ask #attachedMessage."
 
-	^ Array streamContents: [ :stream | self allPartsDo: [ :each | each ownStructureFaults do: [ :fault | stream nextPut: fault ] ] ]
+	^ Array streamContents: [ :stream |
+			  self
+				  allPartsDo: [ :each | each ownStructureFaults do: [ :fault | stream nextPut: fault ] ]
+				  childrenOf: [ :each | each body childrenWithoutDecoding ] ]
 ]
 
 { #category : 'contents' }
@@ -701,7 +741,7 @@ EmailPart >> text: aString [
 
 	| type |
 	type := self contentType.
-	self text: aString type: ((type beginsWith: 'text/')
+	self text: aString type: (((type beginsWith: 'text/') and: [ EmailFieldWriter isValue: type ])
 			 ifTrue: [ type ]
 			 ifFalse: [ 'text/plain' ])
 ]
@@ -718,7 +758,8 @@ EmailPart >> text: aString type: aType [
 			 ifTrue: [ 'us-ascii' ]
 			 ifFalse: [ 'utf-8' ]).
 	header at: 'Content-Type' putValue: aType parameters: parameters.
-	self putBody: (EmailPlainBody on: (EmailSegment on: bytes)) encoding: (EmailContentEncoder bestEncodingFor: bytes)
+	self putBody: (EmailPlainBody on: (EmailSegment on: bytes)) encoding: (EmailContentEncoder bestEncodingFor: bytes).
+	self protectBoundariesFrom: self
 ]
 
 { #category : 'private' }

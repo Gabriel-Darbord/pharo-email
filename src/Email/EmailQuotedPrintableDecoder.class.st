@@ -1,5 +1,5 @@
 "
-I decode quoted-printable. White space at the end of a line is not a part of the data (RFC 2045, 6.7, rule 3). An `=` that starts nothing is kept as it is.
+I decode quoted-printable. White space at the end of a line is not a part of the data (RFC 2045, 6.7, rule 3). An `=` that starts nothing is kept as it is. An `=` at the end of a line joins it to the next one, and also at the end of the data, where the line end often went to the boundary of a multipart.
 
 `rest` is the end of the last block, when its meaning depends on the next one.
 
@@ -89,6 +89,7 @@ EmailQuotedPrintableDecoder >> decodeEscapeIn: aByteArray at: anIndex isLast: aB
 					^ anIndex + 3 ] ].
 	end := self skipSpacesIn: aByteArray from: anIndex + 1.
 	(aBoolean not and: [ (size - anIndex < 2 or: [ end >= size ]) and: [ size - anIndex < EmailSource blockSize ] ]) ifTrue: [ ^ 0 ].
+	(aBoolean and: [ end > size ]) ifTrue: [ self fault: #truncatedQuotedPrintable ].
 	(end > size or: [ self isLineEndIn: aByteArray at: end ]) ifTrue: [ ^ self skipLineEndIn: aByteArray at: end ].
 	self fault: #invalidQuotedPrintable.
 	output nextPut: 61.
@@ -137,9 +138,9 @@ EmailQuotedPrintableDecoder >> skipLineEndIn: aByteArray at: anIndex [
 	| size |
 	size := aByteArray size.
 	anIndex > size ifTrue: [ ^ anIndex ].
-	^ ((aByteArray at: anIndex) = 13 and: [ anIndex < size and: [ (aByteArray at: anIndex + 1) = 10 ] ])
-		  ifTrue: [ anIndex + 2 ]
-		  ifFalse: [ anIndex + 1 ]
+	^ anIndex + (((aByteArray at: anIndex) = 13 and: [ anIndex < size and: [ (aByteArray at: anIndex + 1) = 10 ] ])
+		   ifTrue: [ 2 ]
+		   ifFalse: [ 1 ])
 ]
 
 { #category : 'private' }

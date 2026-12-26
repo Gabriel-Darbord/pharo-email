@@ -21,7 +21,7 @@ agree. They differ for messages that are broken or rare.
 | Two delimiters after each other | An empty part between them | Nothing |
 | No line has the boundary | A multipart without parts, and the text is its preamble | A text |
 | More text after the boundary on its line | A delimiter (RFC 2046, 5.1.1) | A line of text |
-| A multipart or a message in base64 | It is decoded, and its parts are read | The base64 is a text |
+| A message in base64 | It is decoded, and its parts are read | The base64 is a text |
 | Spaces before the colon of a field | A field (RFC 5322, 4.5) | The end of the header |
 | A name of a file as an encoded word without quotes | It is decoded | No name |
 | Letters that are not ASCII in a text that says US-ASCII | UTF-8 if the bytes fit, else windows-1252 | A mark for each byte |
@@ -36,8 +36,8 @@ The full list, with the test messages, is in `EXPLAINED` in
 `iso-8859-1` is read as windows-1252, as browsers do. Real mail that says the
 first often has the quotes and dashes of the second.
 
-`htmlWithPictures`, `textToShow` and `attachments` follow RFC 8621, except that
-a picture between two texts is also an attachment.
+`htmlWithPictures`, `textToShow` and `attachments` follow RFC 8621, with the
+differences that [Reading](reading.md#what-a-user-wants-to-see) names.
 
 ## What is left out
 

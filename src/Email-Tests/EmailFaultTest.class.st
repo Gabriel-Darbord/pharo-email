@@ -48,6 +48,37 @@ Text'
 ]
 
 { #category : 'tests' }
+EmailFaultTest >> testContentThatEndsTooEarly [
+
+	self
+		assert: 'Content-Transfer-Encoding: base64
+
+QQ='
+		hasFaults: #( #truncatedBase64 ).
+	self
+		assert: 'Content-Transfer-Encoding: base64
+
+QQ=='
+		hasFaults: #(  ).
+	self
+		assert: 'Content-Transfer-Encoding: base64
+
+QUE='
+		hasFaults: #(  ).
+	self
+		assert: 'Content-Transfer-Encoding: quoted-printable
+
+hello='
+		hasFaults: #( #truncatedQuotedPrintable ).
+	self
+		assert: 'Content-Transfer-Encoding: quoted-printable
+
+hello=
+'
+		hasFaults: #(  )
+]
+
+{ #category : 'tests' }
 EmailFaultTest >> testCorrectMessage [
 
 	self
@@ -69,6 +100,24 @@ EmailFaultTest >> testEachKindHasADescription [
 						 offset: nil
 						 detail: nil) description
 				equals: each value ]
+]
+
+{ #category : 'tests' }
+EmailFaultTest >> testEncodedMessages [
+	"RFC 6532, 3.5: only a message/global can be encoded."
+
+	self
+		assert: 'Content-Type: message/rfc822
+Content-Transfer-Encoding: base64
+
+RnJvbTogYUBleGFtcGxlLm9yZw0KRGF0ZTogRnJpLCAyMSBOb3YgMTk5NyAwOTo1NTowNiAtMDYwMA0KDQo='
+		hasFaults: #( #encodedStructure ).
+	self
+		assert: 'Content-Type: message/global
+Content-Transfer-Encoding: base64
+
+RnJvbTogYUBleGFtcGxlLm9yZw0KRGF0ZTogRnJpLCAyMSBOb3YgMTk5NyAwOTo1NTowNiAtMDYwMA0KDQo='
+		hasFaults: #(  )
 ]
 
 { #category : 'tests' }
@@ -136,6 +185,40 @@ Date: soon
 
 Text')
 		equals: #( #invalidDate )
+]
+
+{ #category : 'tests' }
+EmailFaultTest >> testInvalidParts [
+	"Of an address and an identifier."
+
+	self
+		assertCollection: (self faultKindsOf: 'From: ana@example..org
+Date: Fri, 21 Nov 1997 09:55:06 -0600
+Message-ID: <missing>
+
+Text')
+		hasSameElements: #( #invalidAddress #invalidIdentifier )
+]
+
+{ #category : 'tests' }
+EmailFaultTest >> testInvalidTimeZone [
+	"The time counts as UTC."
+
+	#( '+0060' '-0099' '+2400' ) do: [ :zone |
+			| message |
+			message := self read: ('From: ana@example.org
+Date: Fri, 21 Nov 1997 09:55:06 {1}
+
+Text' format: { zone }).
+			self assert: (message faults collect: [ :each | each kind ] as: Array) equals: #( #invalidDate ).
+			self assert: message date equals: (DateAndTime
+					 year: 1997
+					 month: 11
+					 day: 21
+					 hour: 9
+					 minute: 55
+					 second: 6
+					 offset: 0 seconds) ]
 ]
 
 { #category : 'tests' }

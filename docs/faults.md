@@ -43,7 +43,8 @@ that has faults: another program can read it in another way.
 | `missingBoundaryParameter` | The body is a content, and has no parts. |
 | `boundaryNotFound` | The multipart has no parts. Its text is in `body preamble`. |
 | `unclosedMultipart` | The last part ends where the parent, or the message, ends. |
-| `encodedStructure` | A multipart: its lines are read as they are, and an attached message is decoded first. |
+| `encodedStructure` | A multipart: its lines are read as they are. A `message/rfc822` is decoded first. A `message/global` can be encoded, and has no fault. |
+| `tooManyEncodedMessages` | The message is a content. Ask `EmailMessage class>>#fromBytes:` to read it. |
 | `mixedLineEnds` | Both line ends are accepted. Only the first such line is noted. |
 | `longLine` | The line is read whole. Only the first such line is noted. |
 | `missingField` | The answer for this field is nil or empty. |
@@ -51,16 +52,17 @@ that has faults: another program can read it in another way.
 | `invalidContentType` | The part is `text/plain`, or what the standard says for its place. |
 | `invalidParameter` | The parameters that can be read are kept. |
 | `invalidAddress` | The addresses that can be read are kept. |
-| `invalidDate` | The date is what can be read, or nil. |
+| `invalidDate` | The date is what can be read, or nil. A time zone that cannot exist is read as UTC. |
 | `invalidIdentifier` | The identifiers that can be read are kept. |
 | `invalidEncodedWord` | The word stays as it is written. |
 | `undecodableHeader` | Raw bytes are read as windows-1252. In an encoded word, U+FFFD is in place of wrong bytes. |
 | `unknownCharset` | The text is read as UTF-8 when its bytes fit, else as windows-1252. |
 | `unknownEncoding` | The content has the bytes as they are. |
 | `invalidBase64` | The wrong characters are skipped. |
-| `truncatedBase64` | The bytes that are complete are kept. |
+| `truncatedBase64` | The bytes that are complete are kept. A missing `=` at the end is this fault too. |
 | `dataAfterBase64` | What follows the end is dropped. |
 | `invalidQuotedPrintable` | The `=` stays in the content. |
+| `truncatedQuotedPrintable` | The `=` at the very end is dropped: the end of its line was lost. |
 | `invalidUuencode` | The lines that can be read are kept. |
 | `undecodableText` | U+FFFD is in place of wrong bytes. A text that says US-ASCII, or nothing, is read as for `unknownCharset`. |
 
@@ -89,6 +91,10 @@ The tests read messages that are made to hurt: parts and messages inside each
 other 10,000 deep, a header of 10 MB, hundreds of thousands of fields, and
 thousands of messages with random damage. None gives an error or an endless
 loop. See [Tests](testing.md#damaged-messages).
+
+Each encoded message is decoded into memory. When encoded messages are inside each
+other, each one has all that follow, so only the first five are read. See
+`EmailReader class>>#encodedDepthLimit`.
 
 These things stay the work of your program: limit the size of a message before
 you read it, use `safeFileName` for files, and clean the HTML before you show it.

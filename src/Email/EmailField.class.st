@@ -32,6 +32,13 @@ EmailField class >> name: aName addresses: aCollection [
 ]
 
 { #category : 'instance creation' }
+EmailField class >> name: aName identifiers: aCollection [
+	"A new field with identifiers of messages, given without angle brackets."
+
+	^ EmailFieldWriter fieldNamed: aName identifiers: aCollection
+]
+
+{ #category : 'instance creation' }
 EmailField class >> name: aString line: aByteArray [
 	"A new field, already encoded, with CRLF at the end of its lines."
 

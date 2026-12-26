@@ -9,7 +9,7 @@ message := EmailMessage compose: [ :mail |
 		to: 'Bob <bob@example.com>, cleo@example.com';
 		subject: 'The plan';
 		text: 'See the drawing.';
-		html: '<p>See the drawing: <img src=""""cid:plan@example.org""""></p>';
+		html: '<p>See the drawing: <img src=""cid:plan@example.org""></p>';
 		picture: #[ 137 80 78 71 ] type: 'image/png' id: 'plan@example.org';
 		attach: 'one,two' utf8Encoded name: 'numbers.csv' type: 'text/csv' ].
 message contentType. ""'multipart/mixed'""
@@ -17,14 +17,14 @@ message attachments size. ""1""
 ```
 
 I choose the structure: a page and its pictures are `multipart/related`, a text and a page are `multipart/alternative`, and attachments make a `multipart/mixed` around the rest. Without #date: and #messageId:, I take the time and a new identifier.
+
+A message can be sent to me again. The addresses of #to:, #cc:, #bcc:, #from: and #replyTo: are added to those that I have, so no recipient is lost. For the other fields that a message can have once, and for the text and the page, the last one counts.
 "
 Class {
 	#name : 'EmailComposer',
 	#superclass : 'Object',
 	#instVars : [
 		'fields',
-		'date',
-		'messageId',
 		'text',
 		'html',
 		'pictures',
@@ -42,6 +42,15 @@ EmailComposer >> addPicture: aPart id: anIdentifier [
 			 contentId: anIdentifier;
 			 makeInline;
 			 yourself)
+]
+
+{ #category : 'private' }
+EmailComposer >> addressesIn: anObject [
+	"A collection, whatever the program gave."
+
+	^ (anObject isCollection and: [ anObject isString not ])
+		  ifTrue: [ anObject asArray ]
+		  ifFalse: [ { anObject } ]
 ]
 
 { #category : 'contents' }
@@ -81,28 +90,32 @@ EmailComposer >> cc: anObject [
 { #category : 'accessing' }
 EmailComposer >> date: aDateAndTime [
 
-	date := aDateAndTime
+	self putField: (EmailField name: 'Date' text: (EmailDateParser textOf: aDateAndTime))
 ]
 
 { #category : 'private' }
 EmailComposer >> field: aName addresses: anObject [
+	"The addresses are added to those that the field has."
 
-	fields add: (EmailField name: aName addresses: ((anObject isCollection and: [ anObject isString not ])
-				  ifTrue: [ anObject ]
-				  ifFalse: [ { anObject } ]))
-]
-
-{ #category : 'private' }
-EmailComposer >> field: aName identifiers: aCollection [
-
-	self field: aName put: (EmailIdentifierParser textOf: aCollection)
+	| old |
+	old := (self fieldNamed: aName) ifNil: [ #(  ) ] ifNotNil: [ :field | field addressEntries ].
+	self putField: (EmailField name: aName addresses: old , (self addressesIn: anObject))
 ]
 
 { #category : 'accessing' }
 EmailComposer >> field: aName put: aString [
-	"Any other field."
+	"Any other field. The type and the encoding of the content come from the content."
 
-	fields add: (EmailField name: aName text: aString)
+	(#( 'content-type' 'content-transfer-encoding' ) includes: aName asLowercase) ifTrue: [
+		EmailInvalidValue signal: 'The content decides about this field: ' , aName printString ].
+	(self isListOfAddresses: aName) ifTrue: [ ^ self field: aName addresses: aString ].
+	self putField: (EmailField name: aName text: aString)
+]
+
+{ #category : 'private' }
+EmailComposer >> fieldNamed: aName [
+
+	^ fields detect: [ :each | each isNamed: aName ] ifNone: [ nil ]
 ]
 
 { #category : 'addresses' }
@@ -120,16 +133,19 @@ EmailComposer >> html: aString [
 
 { #category : 'accessing' }
 EmailComposer >> inReplyTo: aMessage [
-	"Put the new message in the conversation of aMessage: RFC 5322, 3.6.4."
+	"Put the new message in the conversation of aMessage: RFC 5322, 3.6.4. An identifier that is against the rules is written as it is when it can be, because a reader finds the message with it."
 
-	| references |
-	aMessage messageId ifNil: [ ^ self ].
-	references := aMessage references ifEmpty: [
-			              aMessage inReplyTo size = 1
-				              ifTrue: [ aMessage inReplyTo ]
-				              ifFalse: [ #(  ) ] ].
-	self field: 'In-Reply-To' identifiers: { aMessage messageId }.
-	self field: 'References' identifiers: (references copyWith: aMessage messageId)
+	| identifiers identifier |
+	identifier := aMessage messageId.
+	(identifier isNil or: [ (EmailIdentifierParser isWritable: identifier) not ]) ifTrue: [ ^ self ].
+	identifiers := aMessage references ifEmpty: [
+			               aMessage inReplyTo size = 1
+				               ifTrue: [ aMessage inReplyTo ]
+				               ifFalse: [ #(  ) ] ].
+	self putField: (EmailField name: 'In-Reply-To' identifiers: { identifier }).
+	self putField: (EmailField
+			 name: 'References'
+			 identifiers: ((identifiers select: [ :each | EmailIdentifierParser isWritable: each ]) copyWith: identifier))
 ]
 
 { #category : 'initialization' }
@@ -141,26 +157,32 @@ EmailComposer >> initialize [
 	attachments := OrderedCollection new
 ]
 
+{ #category : 'testing' }
+EmailComposer >> isListOfAddresses: aName [
+
+	^ #( 'from' 'reply-to' 'to' 'cc' 'bcc' ) includes: aName asLowercase
+]
+
 { #category : 'creation' }
 EmailComposer >> message [
 	"A new message with all that I got."
 
 	| message |
+	(self fieldNamed: 'Date') ifNil: [ self date: DateAndTime now ].
 	message := EmailMessage new.
-	message header add: (EmailField name: 'Date' text: (EmailDateParser textOf: (date ifNil: [ DateAndTime now ]))).
 	self sortedFields do: [ :each | message header add: each ].
-	message header
-		at: 'Message-ID' put: (EmailIdentifierParser textOf: { (messageId ifNil: [ self newMessageIdFor: message ]) });
-		at: 'MIME-Version' put: '1.0'.
+	(message header includes: 'Message-ID') ifFalse: [
+		message header add: (EmailField name: 'Message-ID' identifiers: { (self newMessageIdFor: message) }) ].
+	message header at: 'MIME-Version' put: '1.0'.
 	self mixedPart moveContentTo: message.
 	^ message
 ]
 
 { #category : 'accessing' }
 EmailComposer >> messageId: aString [
-	"Without angle brackets. It must be new in the whole world."
+	"Without angle brackets, in the form of an address: '1@example.org'. It must be new in the whole world."
 
-	messageId := aString
+	self putField: (EmailField name: 'Message-ID' identifiers: { (EmailIdentifierParser checkedIdentifier: aString) })
 ]
 
 { #category : 'private' }
@@ -208,6 +230,15 @@ EmailComposer >> picture: aByteArray type: aString id: anIdentifier [
 	self addPicture: (EmailPart content: aByteArray type: aString) id: anIdentifier
 ]
 
+{ #category : 'private' }
+EmailComposer >> putField: aField [
+	"A field that can be there once replaces the one before."
+
+	(EmailMessage new singleFields anySatisfy: [ :each | aField isNamed: each ]) ifTrue: [
+		fields removeAllSuchThat: [ :each | each isNamed: aField name ] ].
+	fields add: aField
+]
+
 { #category : 'addresses' }
 EmailComposer >> replyTo: anObject [
 
@@ -218,7 +249,7 @@ EmailComposer >> replyTo: anObject [
 EmailComposer >> sender: anObject [
 	"Who sends the message, when it is not the author, or when there are several authors."
 
-	self field: 'Sender' addresses: anObject
+	self putField: (EmailField name: 'Sender' addresses: (self addressesIn: anObject))
 ]
 
 { #category : 'private' }
@@ -226,7 +257,7 @@ EmailComposer >> sortedFields [
 	"The usual order, which readers of the source expect."
 
 	| order |
-	order := #( 'from' 'sender' 'reply-to' 'to' 'cc' 'bcc' 'subject' 'in-reply-to' 'references' ).
+	order := #( 'date' 'from' 'sender' 'reply-to' 'to' 'cc' 'bcc' 'subject' 'in-reply-to' 'references' 'message-id' ).
 	^ (order flatCollect: [ :name | fields select: [ :each | each isNamed: name ] ])
 	  , (fields reject: [ :each | order includes: each name asLowercase ])
 ]

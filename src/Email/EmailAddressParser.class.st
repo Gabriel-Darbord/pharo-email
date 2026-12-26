@@ -25,14 +25,17 @@ Class {
 EmailAddressParser >> addressNamed: aStringOrNil localPart: aString [
 	"The position is at the @, or somewhere else when there is no domain. When there are two @, the last one counts."
 
-	| parts |
+	| parts address |
 	parts := OrderedCollection with: aString.
 	[ self peek = $@ ] whileTrue: [
 			self skip.
 			parts add: self readDomain ].
-	(parts size = 2 and: [ parts last isNotEmpty ]) ifFalse: [ self fault ].
-	parts size = 1 ifTrue: [ ^ EmailAddress displayName: aStringOrNil localPart: aString domain: nil ].
-	^ EmailAddress displayName: aStringOrNil localPart: ('@' join: parts allButLast) domain: (parts last ifEmpty: [ nil ])
+	address := parts size = 1
+		           ifTrue: [ EmailAddress displayName: aStringOrNil localPart: aString domain: nil ]
+		           ifFalse: [
+		           EmailAddress displayName: aStringOrNil localPart: ('@' join: parts allButLast) domain: (parts last ifEmpty: [ nil ]) ].
+	(parts size = 2 and: [ address hasValidDomain ]) ifFalse: [ self fault ].
+	^ address
 ]
 
 { #category : 'private' }

@@ -27,7 +27,7 @@ EmailConversationTest >> message: anIdentifier answers: anArray at: anHour [
 						   minute: 0
 						   second: 0
 						   offset: 0 hours);
-				  field: 'References' identifiers: (anArray collect: [ :each | each , '@example.org' ]) ]
+				  field: 'References' put: (EmailIdentifierParser textOf: (anArray collect: [ :each | each , '@example.org' ])) ]
 ]
 
 { #category : 'tests' }

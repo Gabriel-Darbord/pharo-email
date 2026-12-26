@@ -1,13 +1,15 @@
 "
 I load the packages of this project.
 
-- `Core`: messages, read and written, with the group `Core` of pharo-encoding for the old encodings. It adds no method to a class of Pharo;
+- `Core`: messages, read and written, with the group `Core` of pharo-encoding for the old encodings;
 - `Network`: Core, and the way to and from `MailMessage` and the mail client of Pharo;
 - `Inspector`: Core, and the pages of the inspector;
 - `DKIM`: Core, and the signatures of messages;
 - `Checks`: DKIM, and the comparison with the package `email` of Python;
 - `Tests`: all of it, and the tests;
 - `default`: Core, Network and Inspector.
+
+No package adds a method to a class of Pharo.
 
 ```smalltalk
 Metacello new

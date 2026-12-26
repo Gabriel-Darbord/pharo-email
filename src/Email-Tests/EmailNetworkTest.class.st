@@ -20,19 +20,20 @@ EmailNetworkTest >> message [
 ]
 
 { #category : 'tests' }
-EmailNetworkTest >> testAsEmailMessage [
+EmailNetworkTest >> testAddressesThatAreNotAsciiCannotBeSent [
+	"The one in Bcc is not in the text that is sent."
 
-	| mail message |
-	mail := MailMessage empty
-		        setField: 'from' toString: 'ana@example.org';
-		        setField: 'to' toString: 'bob@example.org';
-		        setField: 'subject' toString: 'Hello';
-		        yourself.
-	mail body: (MIMEDocument contentType: 'text/plain' content: 'Text').
-	message := mail asEmailMessage.
-	self assert: message subject equals: 'Hello'.
-	self assert: message to first address equals: 'bob@example.org'.
-	self assert: message textToShow trimBoth equals: 'Text'
+	| client |
+	client := EmailRecordingClient new.
+	#( 'zoé@example.com' 'zoe@bücher.example' ) do: [ :each |
+			| message |
+			message := EmailMessage compose: [ :mail |
+					           mail
+						           from: 'ana@example.org';
+						           bcc: each;
+						           text: 'Hello' ].
+			self should: [ message sendWith: client ] raise: EmailInvalidValue ].
+	self assertEmpty: client lines
 ]
 
 { #category : 'tests' }
@@ -57,6 +58,30 @@ EmailNetworkTest >> testBccStaysInTheMessage [
 	message := self message.
 	message sendWith: EmailRecordingClient new.
 	self assert: message bcc size equals: 1
+]
+
+{ #category : 'tests' }
+EmailNetworkTest >> testFromMailMessage [
+
+	| mail message |
+	mail := MailMessage empty
+		        setField: 'from' toString: 'ana@example.org';
+		        setField: 'to' toString: 'bob@example.org';
+		        setField: 'subject' toString: 'Hello';
+		        yourself.
+	mail body: (MIMEDocument contentType: 'text/plain' content: 'Text').
+	message := EmailMessage fromMailMessage: mail.
+	self assert: message subject equals: 'Hello'.
+	self assert: message to first address equals: 'bob@example.org'.
+	self assert: message textToShow trimBoth equals: 'Text'
+]
+
+{ #category : 'tests' }
+EmailNetworkTest >> testNoClassOfPharoIsExtended [
+
+	#( 'Email' 'Email-Network' 'Email-Inspector' 'Email-DKIM' 'Email-Checks' ) do: [ :each |
+		self assertEmpty:
+			(each asPackage extensionMethods reject: [ :method | method methodClass instanceSide name beginsWith: 'Email' ]) ]
 ]
 
 { #category : 'tests' }

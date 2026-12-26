@@ -11,7 +11,8 @@ Class {
 	#instVars : [
 		'bits',
 		'count',
-		'isFinished'
+		'isFinished',
+		'padding'
 	],
 	#classInstVars : [
 		'values'
@@ -74,10 +75,10 @@ EmailBase64Decoder >> decodeBlock: aByteArray [
 
 { #category : 'decoding' }
 EmailBase64Decoder >> finish [
-	"Two characters left give one byte, and three give two."
+	"Two characters left give one byte and need two =, and three give two bytes and need one =."
 
 	count = 0 ifTrue: [ ^ self ].
-	isFinished ifFalse: [ self fault: #truncatedBase64 ].
+	count + padding < 4 ifTrue: [ self fault: #truncatedBase64 ].
 	count = 2 ifTrue: [ output nextPut: (bits bitShift: -4) ].
 	count = 3 ifTrue: [
 			output
@@ -94,15 +95,15 @@ EmailBase64Decoder >> handleOther: aValue [
 			^ self fault: (isFinished
 					   ifTrue: [ #dataAfterBase64 ]
 					   ifFalse: [ #invalidBase64 ]) ].
-	(isFinished or: [ count < 2 ])
-		ifTrue: [ isFinished ifFalse: [ self fault: #invalidBase64 ] ]
-		ifFalse: [ isFinished := true ]
+	count < 2 ifTrue: [ ^ self fault: #invalidBase64 ].
+	isFinished := true.
+	padding := padding + 1
 ]
 
 { #category : 'initialization' }
 EmailBase64Decoder >> initialize [
 
 	super initialize.
-	bits := count := 0.
+	bits := count := padding := 0.
 	isFinished := false
 ]

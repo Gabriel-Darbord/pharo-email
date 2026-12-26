@@ -33,6 +33,13 @@ EmailBody >> children [
 ]
 
 { #category : 'accessing' }
+EmailBody >> childrenWithoutDecoding [
+	"My children, when the reader found them in the source of the message that I am in."
+
+	^ self children
+]
+
+{ #category : 'accessing' }
 EmailBody >> encodedSegment [
 	"My bytes as they were read, or nil when I am new."
 

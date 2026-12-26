@@ -109,6 +109,29 @@ EmailDamagedMessageTest >> testDamagedTestMessages [
 ]
 
 { #category : 'tests' }
+EmailDamagedMessageTest >> testEncodedMessagesNestedVeryDeep [
+	"Each decoded message is a copy of all that is inside, so only the first ones are decoded."
+
+	| depth start message kinds bytes part |
+	depth := 10000.
+	start := 'Content-Type: message/rfc822
+Content-Transfer-Encoding: quoted-printable
+
+' withLineEndings: String crlf.
+	bytes := self repeat: start times: depth end: 'Subject: leaf'.
+	message := EmailMessage fromBytes: bytes.
+	kinds := message faults collect: [ :each | each kind ].
+	self assert: (kinds occurrencesOf: #tooManyEncodedMessages) equals: 1.
+	part := message.
+	EmailReader encodedDepthLimit timesRepeat: [ part := part attachedMessage ].
+	self assert: part attachedMessage isNil.
+	"The content is there for a program that wants to go on."
+	self assert: part content size equals: bytes size - ((EmailReader encodedDepthLimit + 1) * start size).
+	self assert: (EmailMessage fromBytes: part content) attachedMessage isNotNil.
+	self assert: message asByteArray equals: bytes
+]
+
+{ #category : 'tests' }
 EmailDamagedMessageTest >> testFieldOfTenMegabytesInManyLines [
 
 	self checkLongField: (self repeat: ' this is number {1} of the many words of a header|' times: 200000 end: ' the end')

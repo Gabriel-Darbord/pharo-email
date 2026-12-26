@@ -40,6 +40,7 @@ EmailFault class >> descriptions [
 		  (#boundaryNotFound -> 'The boundary of the multipart is not in the message').
 		  (#unclosedMultipart -> 'The last boundary of the multipart is missing').
 		  (#encodedStructure -> 'A multipart or a message is encoded, which is forbidden').
+		  (#tooManyEncodedMessages -> 'There are too many encoded messages inside each other').
 		  (#mixedLineEnds -> 'Some lines end with CRLF, others with LF').
 		  (#longLine -> 'A line is longer than 998 bytes').
 		  (#missingField -> 'A field that a message must have is missing').
@@ -57,6 +58,7 @@ EmailFault class >> descriptions [
 		  (#truncatedBase64 -> 'The end of the base64 is missing').
 		  (#dataAfterBase64 -> 'There is something after the end of the base64').
 		  (#invalidQuotedPrintable -> 'The quoted-printable has an = that encodes nothing').
+		  (#truncatedQuotedPrintable -> 'The quoted-printable ends with an = that joins two lines, and there is no second line').
 		  (#invalidUuencode -> 'The uuencode is malformed').
 		  (#undecodableText -> 'The text has bytes that do not fit its charset') } asOrderedDictionary
 ]

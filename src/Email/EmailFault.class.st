@@ -76,7 +76,7 @@ EmailFault >> description [
 
 	| text |
 	text := self class descriptions at: kind.
-	^ detail ifNil: [ text ] ifNotNil: [ text , ': ' , detail ]
+	^ detail ifNil: [ text ] ifNotNil: [ String streamContents: [ :stream | stream << text << ': ' << detail ] ]
 ]
 
 { #category : 'accessing' }
@@ -95,14 +95,14 @@ EmailFault >> kind [
 
 { #category : 'accessing' }
 EmailFault >> line [
-	"The number of the line in the source of the part, from 1. For a message inside an encoded part, the source is the decoded content."
+	"The number of the line in the source of the part, from 1. For a message inside an encoded part, the source is the decoded content. Nil when the fault is in something new."
 
-	^ part segment source lineAt: offset
+	^ offset ifNotNil: [ part segment source lineAt: offset ]
 ]
 
 { #category : 'accessing' }
 EmailFault >> offset [
-	"How many bytes are before the fault, in the source of the part."
+	"How many bytes are before the fault, in the source of the part. Nil when the fault is in something new."
 
 	^ offset
 ]
@@ -117,7 +117,7 @@ EmailFault >> part [
 EmailFault >> printOn: aStream [
 
 	super printOn: aStream.
-	aStream << ' (' << kind << ' at ' << offset printString << ')'
+	(aStream << ' (' << kind << ' at ') print: offset; << ')'
 ]
 
 { #category : 'initialization' }

@@ -47,9 +47,9 @@ EmailEncodedWordDecoder >> decode [
 	[ (start := input findString: '=?' startingAt: position) > 0 ] whileTrue: [
 			| next |
 			next := self decodeWordAt: start before: [ self writeTextFrom: textStart to: start - 1 isBetweenWords: true ].
-			next = 0
-				ifTrue: [ position := start + 2 ]
-				ifFalse: [ position := textStart := next ] ].
+			position := next = 0
+				            ifTrue: [ start + 2 ]
+				            ifFalse: [ textStart := next ] ].
 	self writeTextFrom: textStart to: input size isBetweenWords: false.
 	^ output contents
 ]

@@ -32,6 +32,58 @@ Class {
 	#tag : 'Structure'
 }
 
+{ #category : 'instance creation' }
+EmailPart class >> content: aByteArray type: aString [
+	"The type can have parameters, such as 'text/csv; charset=utf-8'."
+
+	^ self new
+		  content: aByteArray type: aString;
+		  yourself
+]
+
+{ #category : 'instance creation' }
+EmailPart class >> file: aFileReference [
+	"An attachment with the name of the file. The file is read when the message is written, so it must stay until then."
+
+	^ self new
+		  file: aFileReference;
+		  yourself
+]
+
+{ #category : 'instance creation' }
+EmailPart class >> html: aString [
+
+	^ self new
+		  text: aString type: 'text/html';
+		  yourself
+]
+
+{ #category : 'instance creation' }
+EmailPart class >> message: aMessage [
+	"A part that has aMessage as an attachment."
+
+	^ self new
+		  attachedMessage: aMessage;
+		  yourself
+]
+
+{ #category : 'instance creation' }
+EmailPart class >> multipart: aSubtype parts: aCollection [
+	"The subtype is 'mixed' for a text with attachments, 'alternative' for the same text in several forms, and 'related' for a page with its pictures."
+
+	^ self new
+		  multipart: aSubtype parts: aCollection;
+		  yourself
+]
+
+{ #category : 'instance creation' }
+EmailPart class >> text: aString [
+
+	^ self new
+		  text: aString;
+		  yourself
+]
+
 { #category : 'reading' }
 EmailPart >> addFault: aSymbol at: anOffset [
 
@@ -41,6 +93,20 @@ EmailPart >> addFault: aSymbol at: anOffset [
 			 part: self
 			 offset: anOffset
 			 detail: nil)
+]
+
+{ #category : 'changing' }
+EmailPart >> addPart: aPart [
+	"Add a part after the last one. When I am not a multipart, my content becomes the first part of one."
+
+	| parts |
+	self isMultipart ifTrue: [ ^ self putParts: (self parts copyWith: aPart) ].
+	parts := OrderedCollection new.
+	body isEmpty ifFalse: [
+			parts add: EmailPart new.
+			self moveContentTo: parts first ].
+	parts add: aPart.
+	self multipart: 'mixed' parts: parts
 ]
 
 { #category : 'enumerating' }
@@ -75,10 +141,44 @@ EmailPart >> attachedMessage [
 	^ body message
 ]
 
+{ #category : 'changing' }
+EmailPart >> attachedMessage: aMessage [
+	"Put a message in me. It must not be encoded: RFC 2046, 5.2.1."
+
+	header at: 'Content-Type' put: 'message/rfc822'.
+	self putBody: (EmailMessageBody on: aMessage) encoding: (aMessage isAscii
+			 ifTrue: [ '7bit' ]
+			 ifFalse: [ '8bit' ])
+]
+
 { #category : 'accessing' }
 EmailPart >> body [
 
 	^ body
+]
+
+{ #category : 'changing' }
+EmailPart >> changed [
+	"Something in me changed, so I and all parts that I am in cannot be copied from the source."
+
+	| each |
+	each := self.
+	[ each isNil ] whileFalse: [
+			each markChanged.
+			each := each parent ]
+]
+
+{ #category : 'private' }
+EmailPart >> charsetFor: aByteArray [
+	"A page can name its charset itself."
+
+	| value |
+	value := self contentTypeValue.
+	(value at: 'charset') ifNotNil: [ :name | ^ EmailCharset named: name ].
+	value value = 'text/html' ifTrue: [
+			(TextEncodingSniffer bytes: aByteArray contentType: 'text/html') encoding ifNotNil: [ :encoding |
+				^ EmailCharset named: encoding name ] ].
+	^ EmailCharset named: ''
 ]
 
 { #category : 'accessing' }
@@ -93,6 +193,55 @@ EmailPart >> content [
 	"The bytes of my content, decoded. I do not keep them."
 
 	^ ByteArray streamContents: [ :stream | self writeContentOn: stream ]
+]
+
+{ #category : 'changing' }
+EmailPart >> content: aByteArray type: aString [
+	"Put bytes in me instead of my content. A text keeps the line ends that it has."
+
+	header at: 'Content-Type' put: aString.
+	self putBody: (EmailPlainBody on: (EmailSegment on: aByteArray)) encoding: ((self contentType beginsWith: 'text/')
+			 ifTrue: [ EmailContentEncoder bestEncodingFor: aByteArray ]
+			 ifFalse: [ 'base64' ])
+]
+
+{ #category : 'accessing' }
+EmailPart >> contentDisposition [
+	"'attachment', 'inline', or nil when the header does not say it."
+
+	^ (header fieldNamed: 'Content-Disposition') ifNotNil: [ :field | field parameterizedValue value ]
+]
+
+{ #category : 'faults' }
+EmailPart >> contentFaultsDo: aBlock [
+	"A fault that comes several times in a content is told once."
+
+	| kinds add |
+	body isEncodedContent ifFalse: [ ^ self ].
+	kinds := OrderedCollection new.
+	add := [ :kind | (kinds includes: kind) ifFalse: [ kinds add: kind ] ].
+	(self contentType beginsWith: 'text/')
+		ifTrue: [ self textOnFault: add ]
+		ifFalse: [ body writeContentOn: EmailNullStream new onFault: add ].
+	kinds do: [ :kind |
+			aBlock value: (EmailFault
+					 kind: kind
+					 part: self
+					 offset: body encodedSegment start
+					 detail: nil) ]
+]
+
+{ #category : 'accessing' }
+EmailPart >> contentId [
+	"The identifier that a page uses for me, without angle brackets, or nil."
+
+	^ (header identifiersOf: 'Content-ID') ifEmpty: [ nil ] ifNotEmpty: [ :all | all first ]
+]
+
+{ #category : 'changing' }
+EmailPart >> contentId: aString [
+
+	header at: 'Content-ID' put: (EmailIdentifierParser textOf: { aString })
 ]
 
 { #category : 'accessing' }
@@ -131,6 +280,73 @@ EmailPart >> defaultContentType [
 		  ifFalse: [ 'text/plain' ]
 ]
 
+{ #category : 'private' }
+EmailPart >> dispositionParameters [
+	"The parameters that a new field Content-Disposition keeps."
+
+	^ (header fieldNamed: 'Content-Disposition') ifNil: [ OrderedDictionary new ] ifNotNil: [ :field | field parameterizedValue writableParameters ]
+]
+
+{ #category : 'private' }
+EmailPart >> fault: aSymbol in: aField [
+
+	^ EmailFault
+		  kind: aSymbol
+		  part: self
+		  offset: aField sourceOffset
+		  detail: aField name
+]
+
+{ #category : 'faults' }
+EmailPart >> faults [
+	"All that is wrong in me and in the parts under me. This decodes all contents, and I do not keep the answer."
+
+	^ Array streamContents: [ :stream | self allPartsDo: [ :each | each ownFaultsDo: [ :fault | stream nextPut: fault ] ] ]
+]
+
+{ #category : 'changing' }
+EmailPart >> file: aFileReference [
+	"Put the contents of a file in me. They are read when I am written."
+
+	header at: 'Content-Type' put: ((ZnMimeType forFilenameExtension: aFileReference extension)
+			 ifNil: [ 'application/octet-stream' ]
+			 ifNotNil: [ :type | String streamContents: [ :stream | stream << type main << '/' << type sub ] ]).
+	self fileName: aFileReference basename.
+	self putBody: (EmailPlainBody on: (EmailSource file: aFileReference) segment) encoding: 'base64'
+]
+
+{ #category : 'accessing' }
+EmailPart >> fileName [
+	"The name that the sender gave to me, or nil. It can have any character: use #safeFileName for a file."
+
+	#( 'Content-Disposition' 'filename' 'Content-Type' 'name' ) pairsDo: [ :fieldName :parameter |
+			((header fieldNamed: fieldName) ifNotNil: [ :field | field parameterizedValue at: parameter ]) ifNotNil: [ :name |
+				name ifNotEmpty: [ ^ name ] ] ].
+	^ nil
+]
+
+{ #category : 'changing' }
+EmailPart >> fileName: aString [
+	"I am then an attachment, if I was not a picture inside a page."
+
+	| parameters |
+	parameters := self dispositionParameters.
+	parameters at: 'filename' put: aString.
+	header
+		at: 'Content-Disposition'
+		putValue: (self contentDisposition = 'inline'
+				 ifTrue: [ 'inline' ]
+				 ifFalse: [ 'attachment' ])
+		parameters: parameters
+]
+
+{ #category : 'testing' }
+EmailPart >> hasEightBits [
+	"Whether I say that some of my bytes are not ASCII."
+
+	^ #( '8bit' 'binary' ) includes: self contentTransferEncoding
+]
+
 { #category : 'accessing' }
 EmailPart >> header [
 
@@ -142,7 +358,18 @@ EmailPart >> initialize [
 
 	super initialize.
 	isChanged := true.
-	header := EmailHeader on: self
+	header := EmailHeader on: self.
+	body := EmailPlainBody on: (EmailSegment on: #[  ])
+]
+
+{ #category : 'testing' }
+EmailPart >> isAscii [
+	"Whether I am ASCII when I am written."
+
+	| stream |
+	stream := EmailNullStream new.
+	self writeOn: stream.
+	^ stream isAscii
 ]
 
 { #category : 'testing' }
@@ -180,11 +407,106 @@ EmailPart >> lineEnd [
 	^ parent ifNil: [ String crlf ] ifNotNil: [ parent lineEnd ]
 ]
 
+{ #category : 'changing' }
+EmailPart >> makeInline [
+	"I am shown in the message, as a picture in a page is."
+
+	header at: 'Content-Disposition' putValue: 'inline' parameters: self dispositionParameters
+]
+
+{ #category : 'changing' }
+EmailPart >> markChanged [
+
+	isChanged := true
+]
+
+{ #category : 'accessing' }
+EmailPart >> message [
+	"The message that I am in. For an attached message, it is the attached one."
+
+	| each |
+	each := self.
+	[ each isMessage or: [ each parent isNil ] ] whileFalse: [ each := each parent ].
+	^ each
+]
+
+{ #category : 'faults' }
+EmailPart >> missingAndDuplicateFieldsDo: aBlock [
+
+	self singleFields do: [ :name |
+			(header fieldsNamed: name) ifNotEmpty: [ :fields |
+				fields allButFirstDo: [ :each | aBlock value: (self fault: #duplicateField in: each) ] ] ].
+	(header fieldNamed: 'Content-Type') ifNotNil: [ :field |
+		(self isContentType: field parameterizedValue value) ifFalse: [ aBlock value: (self fault: #invalidContentType in: field) ] ]
+]
+
+{ #category : 'private' }
+EmailPart >> moveContentTo: aPart [
+	"Give my content, and the fields that tell about it, to aPart."
+
+	header fields select: [ :each | each name asLowercase beginsWith: 'content-' ] thenDo: [ :each |
+			aPart header add: each.
+			header remove: each name ].
+	aPart readBody: body.
+	aPart changed
+]
+
+{ #category : 'changing' }
+EmailPart >> multipart: aSubtype parts: aCollection [
+	"Put parts in me instead of my content."
+
+	self
+		putMultipart: 'multipart/' , aSubtype
+		parameters: OrderedDictionary new
+		body: (EmailMultipartBody boundary: self newBoundary parts: aCollection)
+]
+
 { #category : 'private' }
 EmailPart >> needsBlankLine [
 	"A header can stop at a boundary or at the end of the message. Then nothing follows it."
 
 	^ segment isNil or: [ body encodedSegment isNil or: [ segment stop > header segment stop ] ]
+]
+
+{ #category : 'private' }
+EmailPart >> newBoundary [
+	"The two first characters are never together in base64 and quoted-printable."
+
+	^ '=_' , UUID new asString
+]
+
+{ #category : 'private' }
+EmailPart >> newFileIn: aDirectory [
+
+	| name extension stem file number |
+	name := self safeFileName.
+	extension := name copyAfterLast: $..
+	extension := extension isEmpty
+		             ifTrue: [ '' ]
+		             ifFalse: [ '.' , extension ].
+	stem := name allButLast: extension size.
+	file := aDirectory / name.
+	number := 1.
+	[ file exists ] whileTrue: [
+			number := number + 1.
+			file := aDirectory / (String streamContents: [ :stream | stream << stem << '-' << number printString << extension ]) ].
+	^ file
+]
+
+{ #category : 'faults' }
+EmailPart >> ownFaultsDo: aBlock [
+	"What is wrong in me, without the parts under me."
+
+	self ownStructureFaults do: aBlock.
+	header fields do: [ :each | each faultsDo: [ :kind | aBlock value: (self fault: kind in: each) ] ].
+	self missingAndDuplicateFieldsDo: aBlock.
+	self contentFaultsDo: aBlock
+]
+
+{ #category : 'faults' }
+EmailPart >> ownStructureFaults [
+
+	^ faults ifNil: [ #(  ) ]
 ]
 
 { #category : 'accessing' }
@@ -207,6 +529,54 @@ EmailPart >> parts [
 	^ body parts
 ]
 
+{ #category : 'accessing' }
+EmailPart >> path [
+	"Where I am in the message: '1.2' is the second part of the first part. The message has an empty path."
+
+	| numbers each |
+	numbers := OrderedCollection new.
+	each := self.
+	[ each parent isNil ] whileFalse: [
+			numbers addFirst: (each parent children indexOf: each).
+			each := each parent ].
+	^ '.' join: (numbers collect: [ :number | number printString ])
+]
+
+{ #category : 'private' }
+EmailPart >> putBody: aBody encoding: aString [
+	"All ways to give me a content end here."
+
+	header at: 'Content-Transfer-Encoding' put: aString.
+	self readBody: aBody.
+	self changed
+]
+
+{ #category : 'private' }
+EmailPart >> putMultipart: aString parameters: aDictionary body: aMultipartBody [
+
+	aDictionary at: 'boundary' put: aMultipartBody boundary.
+	header at: 'Content-Type' putValue: aString parameters: aDictionary.
+	self putBody: aMultipartBody encoding: ((aMultipartBody parts anySatisfy: [ :each | each hasEightBits ])
+			 ifTrue: [ '8bit' ]
+			 ifFalse: [ '7bit' ])
+]
+
+{ #category : 'private' }
+EmailPart >> putParts: aCollection [
+	"The multipart gets a new boundary, because a new part can have the old one in it."
+
+	| value new |
+	value := self contentTypeValue.
+	new := EmailMultipartBody boundary: self newBoundary parts: aCollection.
+	new keepTextsOf: body.
+	self
+		putMultipart: ((EmailFieldWriter isValue: value value)
+				 ifTrue: [ value value ]
+				 ifFalse: [ 'multipart/mixed' ])
+		parameters: value writableParameters
+		body: new
+]
+
 { #category : 'reading' }
 EmailPart >> readBody: aBody [
 
@@ -223,11 +593,76 @@ EmailPart >> readFrom: aSource at: anOffset [
 	header readFrom: aSource at: anOffset
 ]
 
+{ #category : 'changing' }
+EmailPart >> removePart: aPart [
+	"Remove a part that is right under me."
+
+	self putParts: (self parts copyWithout: aPart).
+	aPart parent: nil
+]
+
+{ #category : 'accessing' }
+EmailPart >> safeFileName [
+	"A name that can be given to a file in any folder: no path, no hidden file, and no character that a system refuses. A part without a name gets one."
+
+	| name |
+	name := self fileName ifNil: [ '' ].
+	name := (name splitOn: [ :each | each = $/ or: [ each = $\ ] ]) last.
+	name := name collect: [ :each |
+			        (each asInteger < 32 or: [ each asInteger = 127 or: [ '<>:"|?*' includes: each ] ])
+				        ifTrue: [ $_ ]
+				        ifFalse: [ each ] ].
+	name := (name trimLeft: [ :each | each = $. or: [ each isSeparator ] ]) trimRight: [ :each | each = $. or: [ each isSeparator ] ].
+	^ name isEmpty
+		  ifTrue: [ 'attachment' ]
+		  ifFalse: [ self shortened: name ]
+]
+
+{ #category : 'files' }
+EmailPart >> saveIn: aDirectory [
+	"Save my content in a new file in aDirectory, and answer the file. Its name is my #safeFileName, with a number when the name is taken."
+
+	| file |
+	file := self newFileIn: aDirectory.
+	self saveTo: file.
+	^ file
+]
+
+{ #category : 'files' }
+EmailPart >> saveTo: aFileReference [
+	"Write my content decoded in a file, block by block. A file that is there is replaced."
+
+	aFileReference ensureDelete.
+	aFileReference binaryWriteStreamDo: [ :stream | self writeContentOn: stream ]
+]
+
 { #category : 'accessing' }
 EmailPart >> segment [
 	"What I was read from, or nil for a new part."
 
 	^ segment
+]
+
+{ #category : 'private' }
+EmailPart >> shortened: aString [
+	"Most systems take names of at most 255 bytes. Keep the extension."
+
+	| extension stem |
+	aString utf8Encoded size <= 200 ifTrue: [ ^ aString ].
+	extension := aString copyAfterLast: $..
+	extension := (extension isEmpty or: [ extension size > 10 ])
+		             ifTrue: [ '' ]
+		             ifFalse: [ '.' , extension ].
+	stem := aString first: (aString size - extension size min: 200).
+	[ stem utf8Encoded size > 200 ] whileTrue: [ stem := stem allButLast ].
+	^ stem , extension
+]
+
+{ #category : 'faults' }
+EmailPart >> singleFields [
+	"The fields that can be there only once: RFC 2045, 3."
+
+	^ #( 'Content-Type' 'Content-Transfer-Encoding' 'Content-Disposition' 'Content-ID' )
 ]
 
 { #category : 'reading' }
@@ -237,6 +672,56 @@ EmailPart >> stop: anOffset [
 	body stop: anOffset.
 	segment stop: (anOffset max: body encodedSegment stop).
 	^ segment stop
+]
+
+{ #category : 'faults' }
+EmailPart >> structureFaults [
+	"What the reader found when it looked for the parts. The answer costs nothing."
+
+	^ Array streamContents: [ :stream | self allPartsDo: [ :each | each ownStructureFaults do: [ :fault | stream nextPut: fault ] ] ]
+]
+
+{ #category : 'contents' }
+EmailPart >> text [
+	"My content as a text. The lines end as they do in the message, so mostly with CRLF. A charset that is absent or unknown is guessed."
+
+	^ self textOnFault: [ :kind |  ]
+]
+
+{ #category : 'changing' }
+EmailPart >> text: aString [
+	"Put a text in me instead of my content. A part that is HTML stays HTML."
+
+	| type |
+	type := self contentType.
+	self text: aString type: ((type beginsWith: 'text/')
+			 ifTrue: [ type ]
+			 ifFalse: [ 'text/plain' ])
+]
+
+{ #category : 'changing' }
+EmailPart >> text: aString type: aType [
+	"The lines can end with CR, LF or CRLF. In the message, they end with CRLF."
+
+	| bytes parameters |
+	bytes := (aString withLineEndings: String crlf) utf8Encoded.
+	parameters := self contentTypeValue writableParameters.
+	parameters removeKey: 'boundary' ifAbsent: [ ].
+	parameters at: 'charset' put: ((bytes allSatisfy: [ :each | each < 128 ])
+			 ifTrue: [ 'us-ascii' ]
+			 ifFalse: [ 'utf-8' ]).
+	header at: 'Content-Type' putValue: aType parameters: parameters.
+	self putBody: (EmailPlainBody on: (EmailSegment on: bytes)) encoding: (EmailContentEncoder bestEncodingFor: bytes)
+]
+
+{ #category : 'private' }
+EmailPart >> textOnFault: aBlock [
+
+	| bytes charset |
+	bytes := ByteArray streamContents: [ :stream | body writeContentOn: stream onFault: aBlock ].
+	charset := self charsetFor: bytes.
+	charset isKnown ifFalse: [ aBlock value: #unknownCharset ].
+	^ charset decode: bytes ifInvalid: [ aBlock value: #undecodableText ]
 ]
 
 { #category : 'contents' }

@@ -201,7 +201,7 @@ EmailReader >> readHeaderLine [
 	| header |
 	header := part header.
 	lines isBlank ifTrue: [ ^ self startBodyAt: lines next headerStop: lines start ].
-	(lines startsWithSpace and: [ header isEmpty not ]) ifTrue: [ ^ header continueLineTo: lines next ].
+	(lines startsWithSpace and: [ header isNotEmpty ]) ifTrue: [ ^ header continueLineTo: lines next ].
 	lines fieldName ifNotNil: [ :name |
 			^ header addLine: (EmailField
 					   name: name

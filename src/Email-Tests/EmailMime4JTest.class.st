@@ -35,16 +35,16 @@ EmailMime4JTest class >> generatedProtocolName [
 { #category : 'private' }
 EmailMime4JTest class >> testSourceFor: aFileReference [
 
-	| name |
-	name := '{1}/{2}' format: {
+	| path |
+	path := '{1}/{2}' format: {
 			        aFileReference parent basename.
 			        aFileReference basenameWithoutExtension }.
 	^ String streamContents: [ :stream |
 			  stream << 'test'.
-			  (name splitOn: [ :character | character isAlphaNumeric not ]) do: [ :word | stream << word capitalized ].
+			  (path splitOn: [ :character | character isAlphaNumeric not ]) do: [ :word | stream << word capitalized ].
 			  stream << '
 
-	self checkMessage: ' << name printString ]
+	self checkMessage: ' << path printString ]
 ]
 
 { #category : 'running' }

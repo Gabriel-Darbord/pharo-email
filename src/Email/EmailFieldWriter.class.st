@@ -52,7 +52,10 @@ EmailFieldWriter class >> fieldNamed: aName addresses: aCollection [
 EmailFieldWriter class >> fieldNamed: aName text: aString [
 	"A field whose value is written as its name needs: addresses in To, parameters in Content-Type, a text in Subject."
 
-	^ (EmailField kindOf: aName) writeText: (self withoutLineBreaks: aString) with: (self named: aName)
+	| writer |
+	writer := self named: aName.
+	(EmailFieldKind of: aName) write: (self withoutLineBreaks: aString) with: writer.
+	^ writer field
 ]
 
 { #category : 'instance creation' }
@@ -62,6 +65,27 @@ EmailFieldWriter class >> fieldNamed: aName value: aString parameters: aDictiona
 	writer := self named: aName.
 	writer writeValue: aString parameters: aDictionary.
 	^ writer field
+]
+
+{ #category : 'testing' }
+EmailFieldWriter class >> isToken: aString [
+	"Whether aString can be the name of a parameter."
+
+	^ aString isNotEmpty and: [ aString allSatisfy: [ :each | self isTokenCharacter: each ] ]
+]
+
+{ #category : 'testing' }
+EmailFieldWriter class >> isTokenCharacter: aCharacter [
+	"RFC 2045, 5.1. The three characters at the end have a meaning in RFC 2231."
+
+	^ (aCharacter asInteger between: 33 and: 126) and: [ ('()<>@,;:\"/[]?=*''%' includes: aCharacter) not ]
+]
+
+{ #category : 'testing' }
+EmailFieldWriter class >> isValue: aString [
+	"Whether aString can be the value of a field with parameters: a type and a subtype, or one word."
+
+	^ (aString splitOn: $/) allSatisfy: [ :each | self isToken: each ]
 ]
 
 { #category : 'instance creation' }
@@ -106,11 +130,26 @@ EmailFieldWriter >> encodedWord: aString isBase64: aBoolean [
 			  output << '?=' ]
 ]
 
+{ #category : 'private' }
+EmailFieldWriter >> endOfWordIn: aString from: start isBase64: aBoolean [
+	"The index after the last character that fits in one encoded word. When little room is left on the line, the word goes on the next one."
+
+	| limit size |
+	limit := self room < 40
+		         ifTrue: [ 75 ]
+		         ifFalse: [ self room ].
+	size := 0.
+	start to: aString size do: [ :index |
+			size := size + (self sizeOf: (aString at: index) isBase64: aBoolean).
+			(self encodedSizeOf: size isBase64: aBoolean) > limit ifTrue: [ ^ index ] ].
+	^ aString size + 1
+]
+
 { #category : 'accessing' }
 EmailFieldWriter >> field [
 
 	stream crlf.
-	^ (EmailField on: stream contents utf8Encoded) setName: name isNew: true
+	^ EmailField name: name line: stream contents utf8Encoded
 ]
 
 { #category : 'private' }
@@ -159,48 +198,58 @@ EmailFieldWriter >> mustEncode: aString [
 	^ aString size > 70 or: [ (self isPrintableAscii: aString) not or: [ aString includesSubstring: '=?' ] ]
 ]
 
+{ #category : 'private' }
+EmailFieldWriter >> percentEncoded: aCharacter [
+
+	(self class isTokenCharacter: aCharacter) ifTrue: [ ^ aCharacter asString ].
+	^ String streamContents: [ :output |
+		  aCharacter asString utf8Encoded do: [ :each | output << '%' << (each printStringBase: 16 length: 2 padded: true) ] ]
+]
+
+{ #category : 'private' }
+EmailFieldWriter >> piecesOf: aString size: aNumber [
+	"The text with % before the bytes that need it, in pieces of at most aNumber characters."
+
+	^ Array streamContents: [ :pieces |
+			  | piece |
+			  piece := WriteStream on: String new.
+			  aString do: [ :each |
+					  | encoded |
+					  encoded := self percentEncoded: each.
+					  piece position + encoded size > aNumber ifTrue: [
+							  pieces nextPut: piece contents.
+							  piece := WriteStream on: String new ].
+					  piece nextPutAll: encoded ].
+			  pieces nextPut: piece contents ]
+]
+
 { #category : 'writing' }
-EmailFieldWriter >> putEncoded: aString suffix: aSuffix [
-	"Write aString as encoded words of at most 75 characters, with whole characters in each. The suffix comes right after the last one."
+EmailFieldWriter >> putEncoded: aString [
+	"Write aString as encoded words of at most 75 characters, with whole characters in each."
 
 	| isBase64 position |
 	isBase64 := self isShorterInBase64: aString.
 	position := 1.
 	[ position <= aString size ] whileTrue: [
-			| size next word |
-			size := 0.
-			next := position.
-			[
-				next <= aString size and: [
-						size := size + (self sizeOf: (aString at: next) isBase64: isBase64).
-						(self encodedSizeOf: size isBase64: isBase64) <= ((self room >= 40
-							  ifTrue: [ self room ]
-							  ifFalse: [ 75 ]) - aSuffix size) ] ] whileTrue: [ next := next + 1 ].
-			word := self encodedWord: (aString copyFrom: position to: next - 1) isBase64: isBase64.
-			position := next.
-			self putWord: (position > aString size
-					 ifTrue: [ word , aSuffix ]
-					 ifFalse: [ word ]) ]
+			| next |
+			next := self endOfWordIn: aString from: position isBase64: isBase64.
+			self putWord: (self encodedWord: (aString copyFrom: position to: next - 1) isBase64: isBase64).
+			position := next ]
 ]
 
 { #category : 'writing' }
 EmailFieldWriter >> putWord: aString [
-	"Write a space and aString, on a new line when the word does not fit."
+	"Write a space and aString, on a new line when the word does not fit. All text goes through here, so no line break can come from a word."
 
-	aString size > self room ifTrue: [
+	| word |
+	word := self class withoutLineBreaks: aString.
+	word size > self room ifTrue: [
 			stream crlf.
 			column := 0 ].
 	stream
 		space;
-		nextPutAll: aString.
-	column := column + 1 + aString size
-]
-
-{ #category : 'writing' }
-EmailFieldWriter >> putWords: aString [
-	"The words are separated by one space."
-
-	(aString splitOn: Character space) do: [ :each | self putWord: each ]
+		nextPutAll: word.
+	column := column + 1 + word size
 ]
 
 { #category : 'accessing' }
@@ -241,6 +290,54 @@ EmailFieldWriter >> sizeOf: aCharacter isBase64: aBoolean [
 ]
 
 { #category : 'private' }
+EmailFieldWriter >> suffixAfter: anIndex of: aNumber [
+
+	^ anIndex = aNumber
+		  ifTrue: [ '' ]
+		  ifFalse: [ ';' ]
+]
+
+{ #category : 'writing' }
+EmailFieldWriter >> writeAddress: anAddress suffix: aString [
+
+	| address displayName |
+	address := anAddress checkedAddress.
+	displayName := (self class withoutLineBreaks: (anAddress displayName ifNil: [ '' ])) trimBoth.
+	displayName isEmpty
+		ifTrue: [ self putWord: address , aString ]
+		ifFalse: [
+				self writeName: displayName suffix: ''.
+				self putWord: (String streamContents: [ :output | output << '<' << address << '>' << aString ]) ]
+]
+
+{ #category : 'writing' }
+EmailFieldWriter >> writeAddresses: aCollection [
+	"The collection has addresses and groups."
+
+	aCollection doWithIndex: [ :each :index |
+			each writeWith: self suffix: (index = aCollection size
+					 ifTrue: [ '' ]
+					 ifFalse: [ ',' ]) ]
+]
+
+{ #category : 'writing' }
+EmailFieldWriter >> writeEncodedParameter: aName value: aString suffix: aSuffix [
+	"In one piece, or in several with a number: RFC 2231. A piece has whole characters."
+
+	| pieces |
+	pieces := self piecesOf: aString size: (60 - aName size max: 12).
+	pieces doWithIndex: [ :piece :index |
+			self putWord: (String streamContents: [ :output |
+						 output << aName.
+						 pieces size > 1 ifTrue: [ output << '*' << (index - 1) printString ].
+						 output << '*='.
+						 index = 1 ifTrue: [ output << 'utf-8''''' ].
+						 output << piece << (index = pieces size
+							  ifTrue: [ aSuffix ]
+							  ifFalse: [ ';' ]) ]) ]
+]
+
+{ #category : 'private' }
 EmailFieldWriter >> writeLiterals: aByteArray on: aStream [
 
 	aByteArray do: [ :each |
@@ -256,15 +353,65 @@ EmailFieldWriter >> writeLiterals: aByteArray on: aStream [
 ]
 
 { #category : 'writing' }
-EmailFieldWriter >> writeUnstructured: aString [
+EmailFieldWriter >> writeName: aString suffix: aSuffix [
+	"The name of an address or of a group: words, or a quoted string, or encoded words. A space must follow an encoded word: RFC 2047, 5."
+
+	| words |
+	words := aString splitOn: Character space.
+	(words allSatisfy: [ :each | (self mustEncode: each) not and: [ each isNotEmpty and: [ EmailHeaderScanner isAtom: each ] ] ])
+		ifTrue: [
+				words allButLastDo: [ :each | self putWord: each ].
+				^ self putWord: words last , aSuffix ].
+	(self mustEncode: aString) ifFalse: [
+			^ self putWord: (String streamContents: [ :output |
+						   EmailHeaderScanner quote: aString on: output.
+						   output << aSuffix ]) ].
+	self putEncoded: aString.
+	aSuffix ifNotEmpty: [ self putWord: aSuffix ]
+]
+
+{ #category : 'writing' }
+EmailFieldWriter >> writeParameter: aName value: aString suffix: aSuffix [
+
+	(self class isToken: aName) ifFalse: [ EmailInvalidValue signal: 'This cannot be the name of a parameter: ' , aName printString ].
+	((self mustEncode: aString) or: [ aName size + aString size > 70 ]) ifTrue: [ ^ self writeEncodedParameter: aName value: aString suffix: aSuffix ].
+	self putWord: (String streamContents: [ :output |
+				 output << aName << '='.
+				 (self class isToken: aString)
+					 ifTrue: [ output << aString ]
+					 ifFalse: [ EmailHeaderScanner quote: aString on: output ].
+				 output << aSuffix ])
+]
+
+{ #category : 'writing' }
+EmailFieldWriter >> writeText: aString [
 	"Encode only the words that need it, when the spaces between them are simple."
 
 	| words |
 	aString ifEmpty: [ ^ self ].
 	words := aString splitOn: Character space.
-	(words anySatisfy: [ :each | each isEmpty ]) ifTrue: [ ^ self putEncoded: aString suffix: '' ].
+	(words anySatisfy: [ :each | each isEmpty ]) ifTrue: [ ^ self putEncoded: aString ].
 	self group: words do: [ :group :isEncoded |
 			isEncoded
-				ifTrue: [ self putEncoded: (String space join: group) suffix: '' ]
+				ifTrue: [ self putEncoded: (String space join: group) ]
 				ifFalse: [ group do: [ :each | self putWord: each ] ] ]
+]
+
+{ #category : 'writing' }
+EmailFieldWriter >> writeValue: aString parameters: aDictionary [
+
+	(self class isValue: aString) ifFalse: [ EmailInvalidValue signal: 'This cannot be the value of a field with parameters: ' , aString printString ].
+	self putWord: aString , (self suffixAfter: 0 of: aDictionary size).
+	aDictionary keys doWithIndex: [ :key :index |
+			self
+				writeParameter: key
+				value: (self class withoutLineBreaks: (aDictionary at: key))
+				suffix: (self suffixAfter: index of: aDictionary size) ]
+]
+
+{ #category : 'writing' }
+EmailFieldWriter >> writeWords: aString [
+	"The words are separated by white space, and are not encoded."
+
+	aString substrings do: [ :each | self putWord: each ]
 ]

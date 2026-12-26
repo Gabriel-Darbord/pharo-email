@@ -69,6 +69,14 @@ EmailAddress >> addresses [
 ]
 
 { #category : 'accessing' }
+EmailAddress >> checkedAddress [
+	"The address without the name. Signal an error when it cannot be in a command or in a field."
+
+	self isValid ifFalse: [ EmailInvalidValue signal: 'This is not an address: ' , self address printString ].
+	^ self address
+]
+
+{ #category : 'accessing' }
 EmailAddress >> displayName [
 
 	^ displayName
@@ -78,6 +86,18 @@ EmailAddress >> displayName [
 EmailAddress >> domain [
 
 	^ domain
+]
+
+{ #category : 'private' }
+EmailAddress >> hasValidDomain [
+	"A domain can be the number of a computer in brackets: [192.0.2.1]."
+
+	| text |
+	text := (domain size > 2 and: [ domain first = $[ and: [ domain last = $] ] ])
+		        ifTrue: [ (domain copyFrom: 2 to: domain size - 1) copyWithout: $: ]
+		        ifFalse: [ domain ].
+	^ text isNotEmpty and: [
+		  text noneSatisfy: [ :each | each asInteger < 33 or: [ each asInteger = 127 or: [ '<>()@,;:\"[]' includes: each ] ] ] ]
 ]
 
 { #category : 'comparing' }
@@ -91,6 +111,15 @@ EmailAddress >> isDotAtom [
 	"Whether the local part needs no quotes: RFC 5322, 3.2.3."
 
 	^ (localPart splitOn: $.) allSatisfy: [ :word | word isNotEmpty and: [ EmailHeaderScanner isAtom: word ] ]
+]
+
+{ #category : 'testing' }
+EmailAddress >> isValid [
+	"Whether I have both parts, and no character in them that would end the address."
+
+	^ domain isNotNil and: [
+			  self hasValidDomain and: [
+				  localPart isNotEmpty and: [ localPart noneSatisfy: [ :each | each asInteger < 32 or: [ each asInteger = 127 ] ] ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -115,4 +144,10 @@ EmailAddress >> setDisplayName: aStringOrNil localPart: aLocalPart domain: domai
 	displayName := aStringOrNil.
 	localPart := aLocalPart.
 	domain := domainOrNil
+]
+
+{ #category : 'writing' }
+EmailAddress >> writeWith: aFieldWriter suffix: aString [
+
+	aFieldWriter writeAddress: self suffix: aString
 ]

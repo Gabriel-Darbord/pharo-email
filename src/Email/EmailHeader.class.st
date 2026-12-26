@@ -31,6 +31,15 @@ EmailHeader class >> on: aPart [
 	^ self new setPart: aPart
 ]
 
+{ #category : 'changing' }
+EmailHeader >> add: aField [
+	"Add a field after the last one, also when the header has one with the same name."
+
+	lines add: aField.
+	part changed.
+	^ aField
+]
+
 { #category : 'reading' }
 EmailHeader >> addLine: aHeaderLine [
 
@@ -38,10 +47,38 @@ EmailHeader >> addLine: aHeaderLine [
 ]
 
 { #category : 'accessing' }
+EmailHeader >> addressesOf: aName [
+	"The addresses in all fields with this name."
+
+	^ (self fieldsNamed: aName) flatCollect: [ :each | each addresses ] as: Array
+]
+
+{ #category : 'accessing' }
 EmailHeader >> at: aName [
 	"The text of the first field with this name, or nil."
 
 	^ (self fieldNamed: aName) ifNotNil: [ :field | field text ]
+]
+
+{ #category : 'changing' }
+EmailHeader >> at: aName put: aString [
+	"Give the first field with this name another text, and remove the others with this name. A new field goes after the last one."
+
+	self replace: (EmailField name: aName text: aString)
+]
+
+{ #category : 'changing' }
+EmailHeader >> at: aName putAddresses: aCollection [
+	"The collection has addresses, groups, and strings such as 'Ana <ana@example.org>'."
+
+	self replace: (EmailField name: aName addresses: aCollection)
+]
+
+{ #category : 'changing' }
+EmailHeader >> at: aName putValue: aString parameters: aDictionary [
+	"For a field such as Content-Type."
+
+	self replace: (EmailField name: aName value: aString parameters: aDictionary)
 ]
 
 { #category : 'reading' }
@@ -69,6 +106,13 @@ EmailHeader >> fieldsNamed: aName [
 	^ lines select: [ :each | each isField and: [ each isNamed: aName ] ]
 ]
 
+{ #category : 'accessing' }
+EmailHeader >> identifiersOf: aName [
+	"The identifiers in all fields with this name."
+
+	^ (self fieldsNamed: aName) flatCollect: [ :each | each identifiers ] as: Array
+]
+
 { #category : 'testing' }
 EmailHeader >> includes: aName [
 
@@ -79,6 +123,12 @@ EmailHeader >> includes: aName [
 EmailHeader >> isEmpty [
 
 	^ lines isEmpty
+]
+
+{ #category : 'testing' }
+EmailHeader >> isNotEmpty [
+
+	^ lines isNotEmpty
 ]
 
 { #category : 'accessing' }
@@ -92,13 +142,41 @@ EmailHeader >> lines [
 EmailHeader >> printOn: aStream [
 
 	super printOn: aStream.
-	aStream << ' (' << lines size printString << ' lines)'
+	aStream << ' ('; print: lines size; << ' lines)'
 ]
 
 { #category : 'reading' }
 EmailHeader >> readFrom: aSource at: anOffset [
 
 	segment := EmailSegment source: aSource start: anOffset stop: anOffset
+]
+
+{ #category : 'changing' }
+EmailHeader >> remove: aName [
+	"Remove all fields with this name."
+
+	| old |
+	old := self fieldsNamed: aName.
+	old ifEmpty: [ ^ self ].
+	lines removeAll: old.
+	part changed
+]
+
+{ #category : 'changing' }
+EmailHeader >> replace: aField [
+	"Put aField where the first field with its name is, and remove the others."
+
+	| old |
+	old := self fieldNamed: aField name.
+	old ifNil: [ ^ self add: aField ].
+	lines := lines
+		         select: [ :each | each == old or: [ each isField not or: [ (each isNamed: aField name) not ] ] ]
+		         thenCollect: [ :each |
+				         each == old
+					         ifTrue: [ aField ]
+					         ifFalse: [ each ] ].
+	part changed.
+	^ aField
 ]
 
 { #category : 'accessing' }

@@ -30,9 +30,9 @@ EmailUuDecoder >> decodeBlock: aByteArray [
 			self decodeLine: (bytes copyFrom: start to: end - 1).
 			start := end + 1 ].
 	rest := bytes copyFrom: start to: bytes size.
-	rest size > 1000 ifTrue: [
-			self fault: #invalidUuencode.
-			rest := #[  ] ]
+	rest size > 1000 ifFalse: [ ^ self ].
+	self fault: #invalidUuencode.
+	rest := #[  ]
 ]
 
 { #category : 'private' }

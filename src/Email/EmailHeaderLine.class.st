@@ -12,7 +12,7 @@ Class {
 { #category : 'testing' }
 EmailHeaderLine >> endsWithLineEnd [
 
-	^ self isEmpty not and: [ #[ 10 13 ] includes: (source copyFrom: stop - 1 to: stop) first ]
+	^ stop > start and: [ #[ 10 13 ] includes: (source copyFrom: stop - 1 to: stop) first ]
 ]
 
 { #category : 'testing' }

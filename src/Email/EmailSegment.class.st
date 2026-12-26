@@ -51,11 +51,17 @@ EmailSegment >> isEmpty [
 	^ start = stop
 ]
 
+{ #category : 'testing' }
+EmailSegment >> isNotEmpty [
+
+	^ start < stop
+]
+
 { #category : 'printing' }
 EmailSegment >> printOn: aStream [
 
 	super printOn: aStream.
-	aStream << ' (' << start printString << ' to ' << stop printString << ')'
+	aStream << ' ('; print: start; << ' to '; print: stop; << ')'
 ]
 
 { #category : 'initialization' }

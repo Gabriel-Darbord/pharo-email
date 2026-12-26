@@ -25,10 +25,78 @@ Class {
 }
 
 { #category : 'instance creation' }
+EmailField class >> name: aName addresses: aCollection [
+	"A new field with addresses. The collection has addresses, groups, and strings such as 'Ana <ana@example.org>'."
+
+	^ EmailFieldWriter fieldNamed: aName addresses: aCollection
+]
+
+{ #category : 'instance creation' }
+EmailField class >> name: aString line: aByteArray [
+	"A new field, already encoded, with CRLF at the end of its lines."
+
+	^ (self source: (EmailSource bytes: aByteArray) start: 0 stop: aByteArray size) setName: aString isNew: true
+]
+
+{ #category : 'instance creation' }
 EmailField class >> name: aString source: aSource start: start stop: stop [
 	"A field that was read."
 
 	^ (self source: aSource start: start stop: stop) setName: aString isNew: false
+]
+
+{ #category : 'instance creation' }
+EmailField class >> name: aName text: aString [
+	"A new field. The value is encoded and folded as the field needs."
+
+	^ EmailFieldWriter fieldNamed: aName text: aString
+]
+
+{ #category : 'instance creation' }
+EmailField class >> name: aName value: aString parameters: aDictionary [
+	"A new field with a word and parameters, such as Content-Type."
+
+	^ EmailFieldWriter fieldNamed: aName value: aString parameters: aDictionary
+]
+
+{ #category : 'accessing' }
+EmailField >> addressEntries [
+	"The addresses and the groups of addresses."
+
+	^ EmailAddressParser parse: self rawText
+]
+
+{ #category : 'accessing' }
+EmailField >> addresses [
+	"All addresses, also those in groups."
+
+	^ self addressEntries flatCollect: [ :each | each addresses ] as: Array
+]
+
+{ #category : 'accessing' }
+EmailField >> date [
+	"A DateAndTime, or nil when the value is not a date."
+
+	^ EmailDateParser parse: self rawText
+]
+
+{ #category : 'faults' }
+EmailField >> faultsDo: aBlock [
+	"Give the kind of each fault to aBlock, once."
+
+	| kinds |
+	kinds := OrderedCollection new.
+	(EmailFieldKind of: name)
+		check: (self rawTextOnFault: [ :kind | kinds add: kind ])
+		onFault: [ :kind | (kinds includes: kind) ifFalse: [ kinds add: kind ] ].
+	kinds do: aBlock
+]
+
+{ #category : 'accessing' }
+EmailField >> identifiers [
+	"The identifiers of messages, without their angle brackets."
+
+	^ EmailIdentifierParser parse: self rawText
 ]
 
 { #category : 'testing' }
@@ -73,17 +141,14 @@ EmailField >> rawText [
 { #category : 'private' }
 EmailField >> rawTextOnFault: aBlock [
 
-	| bytes |
-	bytes := self unfold: self valueBytes.
-	bytes := (bytes allSatisfy: [ :byte | byte < 128 ])
-		         ifTrue: [ bytes asString ]
-		         ifFalse: [
-				         [ TextEncoding utf8 decodeStrictly: bytes ]
-					         on: TextMalformedBytes
-					         do: [ :error |
-							         aBlock value: #undecodableHeader.
-							         error return: ((TextEncoding named: 'windows-1252') decode: bytes) ] ].
-	^ bytes trimBoth
+	| line |
+	line := self unfold: self valueBytes.
+	(line allSatisfy: [ :byte | byte < 128 ]) ifTrue: [ ^ line asString trimBoth ].
+	^ ([ TextEncoding utf8 decodeStrictly: line ]
+		   on: TextMalformedBytes
+		   do: [ :error |
+				   aBlock value: #undecodableHeader.
+				   error return: ((TextEncoding named: 'windows-1252') decode: line) ]) trimBoth
 ]
 
 { #category : 'initialization' }
@@ -91,6 +156,13 @@ EmailField >> setName: aString isNew: aBoolean [
 
 	name := aString.
 	isNew := aBoolean
+]
+
+{ #category : 'accessing' }
+EmailField >> sourceOffset [
+	"Where I start in the source of the message, or nil when I am new."
+
+	^ isNew ifFalse: [ start ]
 ]
 
 { #category : 'accessing' }

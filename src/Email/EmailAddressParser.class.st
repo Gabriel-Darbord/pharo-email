@@ -180,16 +180,19 @@ EmailAddressParser >> readNameOnlyOn: aStream [
 
 { #category : 'reading' }
 EmailAddressParser >> readWord [
-	"An encoded word can have any character in it, although the standard forbids it."
+	"An encoded word can have any character in it, although the standard forbids it. A quotation mark without a second one is dropped: it must not hide the address after it."
 
 	| start end |
-	self peek = $" ifTrue: [ ^ self readQuotedString ].
+	self peek = $" ifTrue: [
+			(input indexOf: $" startingAt: position + 1 ifAbsent: [ 0 ]) > 0 ifTrue: [ ^ self readQuotedString ].
+			self fault.
+			self skip ].
 	start := position.
 	(self peek = $= and: [ (input at: position + 1 ifAbsent: [ nil ]) = $? ]) ifTrue: [
 			end := wordDecoder endOfWordAt: position.
 			end > 0 ifTrue: [ position := end ] ].
 	self readUpToAny: self wordDelimiters.
-	position = start ifTrue: [
+	(position = start and: [ self atEnd not ]) ifTrue: [
 			self fault.
 			self skip ].
 	^ input copyFrom: start to: position - 1

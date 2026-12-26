@@ -32,7 +32,7 @@ EmailByteSource >> copyFrom: start to: stop [
 EmailByteSource >> printOn: aStream [
 
 	super printOn: aStream.
-	aStream << ' (' << self size printString << ' bytes)'
+	aStream << ' ('; print: self size; << ' bytes)'
 ]
 
 { #category : 'initialization' }

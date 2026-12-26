@@ -50,6 +50,13 @@ EmailSource >> copyFrom: start to: stop [
 ]
 
 { #category : 'accessing' }
+EmailSource >> from: start to: stop [
+	"A source with a part of my bytes."
+
+	^ EmailPartialSource new setSource: self start: start stop: stop
+]
+
+{ #category : 'accessing' }
 EmailSource >> lineAt: anOffset [
 	"The number of the line that has the byte at anOffset. The first line is 1."
 

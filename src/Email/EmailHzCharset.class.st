@@ -37,17 +37,16 @@ EmailHzCharset >> unshift: aReadStream on: aWriteStream [
 			byte = 10 ifTrue: [ isShifted := false ].
 			(byte = 126 and: [ aReadStream atEnd not ])
 				ifTrue: [
-						aReadStream next
-							caseOf: {
-									([ 123 ] -> [ isShifted := true ]).
-									([ 125 ] -> [ isShifted := false ]).
-									([ 126 ] -> [ aWriteStream nextPut: 126 ]) }
-							otherwise: [ ] ]
+						| mark |
+						mark := aReadStream next.
+						mark = 123 ifTrue: [ isShifted := true ].
+						mark = 125 ifTrue: [ isShifted := false ].
+						mark = 126 ifTrue: [ aWriteStream nextPut: mark ] ]
 				ifFalse: [
-						(isShifted and: [ byte > 32 and: [ aReadStream atEnd not ] ])
-							ifTrue: [
-									aWriteStream
-										nextPut: (byte bitOr: 128);
-										nextPut: (aReadStream next bitOr: 128) ]
-							ifFalse: [ aWriteStream nextPut: byte ] ] ]
+						aWriteStream nextPutAll: ((isShifted and: [ byte > 32 and: [ aReadStream atEnd not ] ])
+								 ifTrue: [
+										 {
+											 (byte bitOr: 128).
+											 (aReadStream next bitOr: 128) } ]
+								 ifFalse: [ { byte } ]) ] ]
 ]

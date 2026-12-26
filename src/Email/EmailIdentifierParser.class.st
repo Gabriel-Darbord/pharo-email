@@ -15,6 +15,16 @@ Class {
 	#tag : 'Header'
 }
 
+{ #category : 'converting' }
+EmailIdentifierParser class >> textOf: aCollection [
+	"The identifiers as they are written in a header."
+
+	aCollection do: [ :each |
+			(each isNotEmpty and: [ each allSatisfy: [ :character | character asInteger > 32 and: [ ('<>' includes: character) not ] ] ])
+				ifFalse: [ EmailInvalidValue signal: 'This cannot be an identifier: ' , each printString ] ].
+	^ String streamContents: [ :stream | aCollection do: [ :each | stream << '<' << each << '>' ] separatedBy: [ stream space ] ]
+]
+
 { #category : 'accessing' }
 EmailIdentifierParser >> faultKind [
 

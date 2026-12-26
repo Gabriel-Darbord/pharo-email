@@ -24,6 +24,12 @@ EmailEncodedBody >> encodedSegment [
 	^ segment
 ]
 
+{ #category : 'testing' }
+EmailEncodedBody >> isEncodedContent [
+
+	^ true
+]
+
 { #category : 'initialization' }
 EmailEncodedBody >> setSegment: aSegment [
 

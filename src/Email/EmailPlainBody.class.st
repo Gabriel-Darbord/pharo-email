@@ -15,6 +15,18 @@ EmailPlainBody >> encodedSegment [
 	^ nil
 ]
 
+{ #category : 'testing' }
+EmailPlainBody >> isEmpty [
+
+	^ segment isEmpty
+]
+
+{ #category : 'testing' }
+EmailPlainBody >> isEncodedContent [
+
+	^ false
+]
+
 { #category : 'contents' }
 EmailPlainBody >> writeContentOn: aBinaryStream onFault: aBlock [
 

@@ -48,12 +48,9 @@ EmailMime4JPrinter >> print: aMessage [
 EmailMime4JPrinter >> printBytes: aByteArray [
 
 	aByteArray asString do: [ :each |
-			each
-				caseOf: {
-						([ $& ] -> [ stream nextPutAll: '&amp;' ]).
-						([ $< ] -> [ stream nextPutAll: '&lt;' ]).
-						([ $> ] -> [ stream nextPutAll: '&gt;' ]) }
-				otherwise: [ stream nextPut: each ] ]
+			('<>&' includes: each)
+				ifTrue: [ (stream << '&' << (#( 'lt' 'gt' 'amp' ) at: ('<>&' indexOf: each))) << ';' ]
+				ifFalse: [ stream nextPut: each ] ]
 ]
 
 { #category : 'configuring' }

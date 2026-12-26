@@ -29,6 +29,13 @@ EmailEncodedMessageBody >> message [
 			  message ]
 ]
 
+{ #category : 'initialization' }
+EmailEncodedMessageBody >> part: aPart [
+
+	super part: aPart.
+	message ifNotNil: [ message parent: aPart ]
+]
+
 { #category : 'writing' }
 EmailEncodedMessageBody >> writeWith: aWriter [
 	"Encode the message again when it changed."

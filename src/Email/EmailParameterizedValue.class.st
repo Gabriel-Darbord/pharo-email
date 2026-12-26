@@ -47,7 +47,7 @@ EmailParameterizedValue >> printOn: aStream [
 
 	super printOn: aStream.
 	aStream << ' (' << value.
-	parameters keysAndValuesDo: [ :name :text | aStream << '; ' << name << '=' << text printString ].
+	parameters keysAndValuesDo: [ :name :text | (aStream << '; ' << name << '=') print: text ].
 	aStream << ')'
 ]
 
@@ -62,4 +62,14 @@ EmailParameterizedValue >> setValue: aString parameters: aDictionary [
 EmailParameterizedValue >> value [
 
 	^ value
+]
+
+{ #category : 'accessing' }
+EmailParameterizedValue >> writableParameters [
+	"A copy of my parameters for a new field. A name that is against the rules was read, but cannot be written."
+
+	| copy |
+	copy := OrderedDictionary new.
+	parameters keysAndValuesDo: [ :name :text | (EmailFieldWriter isToken: name) ifTrue: [ copy at: name put: text ] ].
+	^ copy
 ]

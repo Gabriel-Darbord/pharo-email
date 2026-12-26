@@ -42,7 +42,7 @@ EmailAddressGroup >> name [
 EmailAddressGroup >> printOn: aStream [
 
 	super printOn: aStream.
-	aStream << ' (' << name << ', ' << addresses size printString << ' addresses)'
+	(aStream << ' (' << name << ', ') print: addresses size; << ' addresses)'
 ]
 
 { #category : 'initialization' }
@@ -50,4 +50,13 @@ EmailAddressGroup >> setName: aString addresses: aCollection [
 
 	name := aString.
 	addresses := aCollection
+]
+
+{ #category : 'writing' }
+EmailAddressGroup >> writeWith: aFieldWriter suffix: aString [
+
+	aFieldWriter writeName: (name ifEmpty: [ 'Group' ]) suffix: ':'.
+	addresses allButLastDo: [ :each | each writeWith: aFieldWriter suffix: ',' ].
+	addresses ifNotEmpty: [ addresses last writeWith: aFieldWriter suffix: '' ].
+	aFieldWriter putWord: ';' , aString
 ]

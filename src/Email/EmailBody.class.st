@@ -33,6 +33,20 @@ EmailBody >> encodedSegment [
 ]
 
 { #category : 'testing' }
+EmailBody >> isEmpty [
+	"Whether nobody gave me a content."
+
+	^ false
+]
+
+{ #category : 'testing' }
+EmailBody >> isEncodedContent [
+	"Whether I have bytes from a source to decode."
+
+	^ false
+]
+
+{ #category : 'testing' }
 EmailBody >> isMultipart [
 
 	^ false

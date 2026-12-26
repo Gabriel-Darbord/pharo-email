@@ -23,19 +23,18 @@ EmailIso2022KrCharset >> eightBitName [
 
 { #category : 'private' }
 EmailIso2022KrCharset >> unshift: aReadStream on: aWriteStream [
+	"Shift Out (14) starts the letters of two bytes, and Shift In (15) ends them. The escape sequence only says that they can come."
 
 	| highBit |
 	highBit := 0.
 	[ aReadStream atEnd ] whileFalse: [
 			| byte |
 			byte := aReadStream next.
-			byte
-				caseOf: {
-						([ 14 ] -> [ highBit := 128 ]).
-						([ 15 ] -> [ highBit := 0 ]).
-						([ 27 ] -> [ aReadStream next: 3 ]) }
-				otherwise: [
-						aWriteStream nextPut: ((byte between: 33 and: 126)
-								 ifTrue: [ byte bitOr: highBit ]
-								 ifFalse: [ byte ]) ] ]
+			byte = 14 ifTrue: [ highBit := 128 ].
+			byte = 15 ifTrue: [ highBit := 0 ].
+			byte = 27 ifTrue: [ aReadStream next: 3 ].
+			(#[ 14 15 27 ] includes: byte) ifFalse: [
+					aWriteStream nextPut: ((byte between: 33 and: 126)
+							 ifTrue: [ byte bitOr: highBit ]
+							 ifFalse: [ byte ]) ] ]
 ]

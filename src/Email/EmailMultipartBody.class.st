@@ -21,10 +21,13 @@ Class {
 }
 
 { #category : 'instance creation' }
-EmailMultipartBody class >> boundary: aString [
-	"A new body, without a part yet."
+EmailMultipartBody class >> boundary: aString parts: aCollection [
+	"A new body. The boundary must not be in the parts."
 
-	^ self new setBoundary: aString segment: nil
+	| new |
+	new := self new setBoundary: aString segment: nil.
+	aCollection do: [ :each | new parts add: each ].
+	^ new
 ]
 
 { #category : 'instance creation' }
@@ -85,6 +88,21 @@ EmailMultipartBody >> isMultipart [
 	^ true
 ]
 
+{ #category : 'private' }
+EmailMultipartBody >> keepTextsOf: aBody [
+	"I stand for aBody, which had other parts."
+
+	preamble := aBody preamble.
+	epilogue := aBody epilogue
+]
+
+{ #category : 'initialization' }
+EmailMultipartBody >> part: aPart [
+
+	super part: aPart.
+	parts do: [ :each | each parent: aPart ]
+]
+
 { #category : 'accessing' }
 EmailMultipartBody >> parts [
 
@@ -102,9 +120,9 @@ EmailMultipartBody >> preamble [
 EmailMultipartBody >> readDelimiterFrom: aLineReader [
 	"What is before the first delimiter is the preamble. The line end before a delimiter belongs to the delimiter."
 
-	(parts isEmpty and: [ aLineReader start > segment start ]) ifTrue: [
-			preamble := EmailSegment source: segment source start: segment start stop: segment start.
-			preamble stop: aLineReader previousStop ]
+	(parts isEmpty and: [ aLineReader start > segment start ]) ifFalse: [ ^ self ].
+	preamble := EmailSegment source: segment source start: segment start stop: segment start.
+	preamble stop: aLineReader previousStop
 ]
 
 { #category : 'reading' }
@@ -134,7 +152,7 @@ EmailMultipartBody >> stop: anOffset [
 
 	segment stop: anOffset.
 	self isClosed ifTrue: [ ^ epilogue stop: anOffset ].
-	(parts isEmpty and: [ segment isEmpty not ]) ifTrue: [
+	(parts isEmpty and: [ segment isNotEmpty ]) ifTrue: [
 		preamble := EmailSegment source: segment source start: segment start stop: segment stop ]
 ]
 

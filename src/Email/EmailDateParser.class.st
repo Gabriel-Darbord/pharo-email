@@ -22,6 +22,23 @@ Class {
 	#tag : 'Header'
 }
 
+{ #category : 'converting' }
+EmailDateParser class >> textOf: aDateAndTime [
+	"The date as it is written in a header: RFC 5322, 3.3. The names are the English ones."
+
+	| minutes twoDigits |
+	minutes := aDateAndTime offset asSeconds rounded // 60.
+	twoDigits := [ :number | number printPaddedWith: $0 to: 2 ].
+	^ String streamContents: [ :stream |
+			  stream << (#( 'Sun' 'Mon' 'Tue' 'Wed' 'Thu' 'Fri' 'Sat' ) at: aDateAndTime dayOfWeek) << ', '
+			  << (twoDigits value: aDateAndTime dayOfMonth) << ' '
+			  << (#( 'Jan' 'Feb' 'Mar' 'Apr' 'May' 'Jun' 'Jul' 'Aug' 'Sep' 'Oct' 'Nov' 'Dec' ) at: aDateAndTime month) << ' '
+			  << (aDateAndTime year printPaddedWith: $0 to: 4) << ' ' << (twoDigits value: aDateAndTime hour) << ':'
+			  << (twoDigits value: aDateAndTime minute) << ':' << (twoDigits value: aDateAndTime second) << (minutes < 0
+				   ifTrue: [ ' -' ]
+				   ifFalse: [ ' +' ]) << (twoDigits value: minutes abs // 60) << (twoDigits value: minutes abs \\ 60) ]
+]
+
 { #category : 'private' }
 EmailDateParser >> afternoonOf: anArray [
 
@@ -79,6 +96,22 @@ EmailDateParser >> readOffset [
 	isNegative ifTrue: [ offset := offset negated ]
 ]
 
+{ #category : 'private' }
+EmailDateParser >> readRestOfTime: aString [
+	"There can be white space and comments around the colons: RFC 5322, 4.3. A time is short."
+
+	| word |
+	word := aString.
+	[
+		self skipComments.
+		self atEnd not and: [ word size < 9 and: [ word last = $: or: [ self peek = $: ] ] ] ] whileTrue: [
+			| more |
+			more := self readUpToAny: self wordDelimiters.
+			more isEmpty ifTrue: [ ^ word ].
+			word := word , more ].
+	^ word
+]
+
 { #category : 'reading' }
 EmailDateParser >> readWord [
 
@@ -87,6 +120,7 @@ EmailDateParser >> readWord [
 	word := self readUpToAny: self wordDelimiters.
 	word isEmpty ifTrue: [ ^ self skip ].
 	word first isDigit ifFalse: [ ^ self useName: word asLowercase ].
+	word := self readRestOfTime: word.
 	(word includes: $:) ifTrue: [ ^ time := time ifNil: [ self timeFrom: (word splitOn: $:) ] ].
 	word size <= 4 ifTrue: [ self useNumber: word ]
 ]

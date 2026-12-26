@@ -115,8 +115,8 @@ EmailSignatureTest >> testChanges [
 	self assert: (self problemsIn: (text copyReplaceAll: 'Hello' with: 'Hallo')) equals: #( 'The body was changed' ).
 	{
 		(text copyReplaceAll: 'Two' with: 'Ten').
-		(text copyReplaceAll: 'To: bo' with: 'From: eve@example.com' , String crlf , 'To: bo').
-		('From: eve@example.com' , String crlf , text) } do: [ :each |
+		(text copyReplaceAll: 'To: bo' with: (self crlf: 'From: eve@example.com|To: bo')).
+		((self crlf: 'From: eve@example.com|') , text) } do: [ :each |
 		self assert: (self problemsIn: each) equals: #( 'The signed fields were changed, or the key is another one' ) ]
 ]
 
@@ -207,7 +207,7 @@ EmailSignatureTest >> testRelaxedFormAllowsNewSpaces [
 
 	| text |
 	text := self signedText.
-	self assert: (self problemsIn: (text copyReplaceAll: '  Two   words' with: ' Two' , String crlf , ' words')) equals: #( nil ).
+	self assert: (self problemsIn: (text copyReplaceAll: '  Two   words' with: (self crlf: ' Two| words'))) equals: #( nil ).
 	self assert: (self problemsIn: (text copyReplaceAll: 'Hello  you ' with: 'Hello you')) equals: #( nil )
 ]
 
@@ -299,7 +299,7 @@ EmailSignatureTest >> testWhatCannotBeSigned [
 
 	self should: [ self signer sign: (self read: (self crlf: 'To: ana@example.org||Hello')) ] raise: EmailInvalidValue.
 	{
-		(EmailSigner domain: 'a.example' , String crlf , 'Bcc: eve@example.com' selector: 'mail' key: privateKey).
+		(EmailSigner domain: (self crlf: 'a.example|Bcc: eve@example.com') selector: 'mail' key: privateKey).
 		(EmailSigner domain: 'example.org' selector: 'a; b=c' key: privateKey).
 		(EmailSigner domain: '' selector: 'mail' key: privateKey).
 		(self signer headerForm: 'other').

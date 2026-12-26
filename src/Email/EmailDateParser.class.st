@@ -85,13 +85,15 @@ EmailDateParser >> parse [
 
 { #category : 'reading' }
 EmailDateParser >> readOffset [
-	"The offset is +hhmm, in minutes. It is better than the name of a zone before it."
+	"The offset is +hhmm, in minutes. It is better than the name of a zone before it. Some old programs write +hmm."
 
-	| isNegative digits |
+	| isNegative digits number |
 	isNegative := self next = $-.
 	digits := (self readUpToAny: self wordDelimiters) copyWithout: $:.
-	(time isNotNil and: [ digits size = 4 and: [ digits isAllDigits ] ]) ifFalse: [ ^ self ].
-	offset := (digits first: 2) asInteger * 60 + (digits last: 2) asInteger.
+	(time isNotNil and: [ (digits size between: 3 and: 4) and: [ digits isAllDigits ] ]) ifFalse: [ ^ self ].
+	digits size = 3 ifTrue: [ self fault ].
+	number := digits asInteger.
+	offset := number // 100 * 60 + (number \\ 100).
 	offset >= (24 * 60) ifTrue: [ ^ offset := nil ].
 	isNegative ifTrue: [ offset := offset negated ]
 ]

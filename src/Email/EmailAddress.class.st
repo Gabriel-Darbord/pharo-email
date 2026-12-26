@@ -52,8 +52,9 @@ EmailAddress >> = anObject [
 
 { #category : 'accessing' }
 EmailAddress >> address [
-	"The address without the name, as it is written in a message."
+	"The address without the name, as it is written in a message. It is empty for `<>`."
 
+	(localPart isEmpty and: [ domain isNil ]) ifTrue: [ ^ '' ].
 	^ String streamContents: [ :stream |
 			  self isDotAtom
 				  ifTrue: [ stream nextPutAll: localPart ]

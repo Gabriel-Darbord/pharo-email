@@ -60,6 +60,7 @@ EmailFieldTest >> testBrokenAddresses [
 		('Ana Roe <ana@example.org> (at work' -> 'ana@example.org').
 		('"Ana <ana@example.org>' -> 'ana@example.org').
 		('MAILER-DAEMON' -> 'MAILER-DAEMON').
+		('MAILER-DAEMON <>' -> '').
 		('' -> nil) } do: [ :each |
 			| addresses |
 			addresses := (self field: 'From' value: each key) addresses.
@@ -83,6 +84,7 @@ EmailFieldTest >> testDates [
 		('1 Jan 2000 23:59:60 +0000' -> '2000-01-02T00:00:00+00:00').
 		('Thu, 1 Jan 26 00:00:00 EST (New York)' -> '2026-01-01T00:00:00-05:00').
 		('31 Feb 2020 00:00:00 +0000' -> nil).
+		('Mon, 21 Aug 95 13:30:57 -600' -> '1995-08-21T13:30:57-06:00').
 		('yesterday' -> nil) } do: [ :each |
 			| date |
 			date := (self field: 'Date' value: each key) date.

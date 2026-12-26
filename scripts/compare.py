@@ -236,12 +236,18 @@ def read(data):
 
 
 def defects(data):
-    """What is not right in the message, for Python. It does not know that a header can be in UTF-8 (RFC 6532)."""
-    message = message_from_bytes(data, policy=READING)
-    found = [defect for part in message.walk() for defect in part.defects]
-    found += [defect for part in message.walk() for value in part.values() for defect in value.defects]
-    names = [type(defect).__name__ for defect in found]
-    return [name for name in names if name != "UndecodableBytesDefect"]
+    """What is not right in the message, for Python.
+
+    It does not know that a header can be in UTF-8 (RFC 6532), so what it says of the bytes of such a field does not
+    count. In a field that is ASCII, the same defect is a letter that was cut between two encoded words.
+    """
+    found = []
+    for part in message_from_bytes(data, policy=READING).walk():
+        found += [type(defect).__name__ for defect in part.defects]
+        for (_, raw), value in zip(part.raw_items(), part.values()):
+            names = [type(defect).__name__ for defect in value.defects]
+            found += [name for name in names if raw.isascii() or name != "UndecodableBytesDefect"]
+    return found
 
 
 # Random messages, and what each one must have.

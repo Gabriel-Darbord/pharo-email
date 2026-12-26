@@ -542,6 +542,13 @@ EmailPart >> path [
 	^ '.' join: (numbers collect: [ :number | number printString ])
 ]
 
+{ #category : 'printing' }
+EmailPart >> printOn: aStream [
+
+	super printOn: aStream.
+	aStream << ' (' << self contentType << ')'
+]
+
 { #category : 'private' }
 EmailPart >> putBody: aBody encoding: aString [
 	"All ways to give me a content end here."

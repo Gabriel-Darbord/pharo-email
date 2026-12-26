@@ -11,7 +11,7 @@ See you there.'.
 message subject. ""'Café'""
 message from first displayName. ""'Ana'""
 message textToShow. ""'See you there.'""
-message faults. ""an Array()""
+message faults. ""#()""
 ```
 
 Write a new one with #compose:. EmailComposer has the messages that its block can use:
@@ -175,6 +175,13 @@ EmailMessage >> pictures [
 		               as: Set.
 	identifiers ifEmpty: [ ^ #(  ) ].
 	^ finder attachments asArray select: [ :each | each contentId isNotNil and: [ identifiers includes: each contentId ] ]
+]
+
+{ #category : 'printing' }
+EmailMessage >> printOn: aStream [
+
+	super printOn: aStream.
+	self subject ifNotNil: [ :subject | aStream << ' ' << (subject truncateWithElipsisTo: 60) printString ]
 ]
 
 { #category : 'private' }

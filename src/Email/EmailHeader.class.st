@@ -40,6 +40,19 @@ EmailHeader >> add: aField [
 	^ aField
 ]
 
+{ #category : 'changing' }
+EmailHeader >> addFirst: aField [
+	"Add a field before the others, as each server on the way does. A line `From ` of a mailbox stays the first line."
+
+	| index |
+	index := lines findFirst: [ :each | each isField ].
+	lines add: aField beforeIndex: (index = 0
+			 ifTrue: [ lines size + 1 ]
+			 ifFalse: [ index ]).
+	part changed.
+	^ aField
+]
+
 { #category : 'reading' }
 EmailHeader >> addLine: aHeaderLine [
 

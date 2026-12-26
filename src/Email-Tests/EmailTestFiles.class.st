@@ -81,3 +81,10 @@ EmailTestFiles class >> sourceDirectories [
 		   select: [ :each | each location isNotNil and: [ each includesPackageNamed: self package name ] ]
 		   thenCollect: [ :each | each location asFileReference ])
 ]
+
+{ #category : 'accessing' }
+EmailTestFiles class >> textOf: aString [
+	"The text of a file of data/dkimpy."
+
+	^ (self directory / 'data' / 'dkimpy' / aString) contents
+]

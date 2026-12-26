@@ -1,5 +1,11 @@
 "
 I am an attached message that is encoded, for example in base64. The standard forbids it, but such messages exist. I decode and read the message when it is asked for, and keep it. The offsets in it count from the start of the decoded bytes.
+
+```smalltalk
+| message |
+message := EmailMessage fromString: 'Content-Type: message/rfc822' , String crlf , 'Content-Transfer-Encoding: base64' , String crlf , String crlf , 'U3ViamVjdDogSGVsbG8='.
+message attachedMessage subject. ""'Hello'""
+```
 "
 Class {
 	#name : 'EmailEncodedMessageBody',

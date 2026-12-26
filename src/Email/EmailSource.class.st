@@ -4,7 +4,7 @@ I hold the bytes that a message was read from. A message keeps offsets into me a
 An offset counts the bytes before a place, so the first byte is at offset 0. An interval holds its first offset and stops before its second one.
 
 ```smalltalk
-(EmailSource bytes: 'Subject: Hello' asByteArray) copyFrom: 9 to: 14. ""'Hello' asByteArray""
+(EmailSource bytes: 'Subject: Hello' asByteArray) copyFrom: 9 to: 14. ""#[72 101 108 108 111]""
 ```
 "
 Class {

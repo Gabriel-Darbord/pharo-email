@@ -1,5 +1,9 @@
 "
 I give the bytes as they are. I am the decoder of the encodings `7bit`, `8bit` and `binary`, and of the encodings that nobody knows.
+
+```smalltalk
+(EmailContentDecoder decode: 'Hello' asByteArray encoding: '7bit') asString. ""'Hello'""
+```
 "
 Class {
 	#name : 'EmailIdentityDecoder',

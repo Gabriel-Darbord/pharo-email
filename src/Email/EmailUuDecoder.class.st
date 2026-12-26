@@ -1,5 +1,11 @@
 "
 I decode uuencode, which mail used before base64. The data is between a line `begin 644 name` and a line `end`. My `place` is #before, #inside or #after the data.
+
+```smalltalk
+| lines |
+lines := String crlf join: #( 'begin 644 hello.txt' '%2&5L;&\' '`' 'end' '' ).
+(EmailContentDecoder decode: lines asByteArray encoding: 'x-uuencode') asString. ""'Hello'""
+```
 "
 Class {
 	#name : 'EmailUuDecoder',

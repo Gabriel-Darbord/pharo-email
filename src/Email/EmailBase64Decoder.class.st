@@ -1,5 +1,9 @@
 "
 I decode base64. I skip the characters that do not belong to it, as RFC 2045, 6.8 asks, and stop at the first `=`, which ends the data. So a text that a mailing list added after the data does no harm.
+
+```smalltalk
+(EmailContentDecoder decode: 'SGVs*bG8= a note' asByteArray encoding: 'base64') asString. ""'Hello'""
+```
 "
 Class {
 	#name : 'EmailBase64Decoder',

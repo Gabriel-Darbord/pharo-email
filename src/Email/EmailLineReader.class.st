@@ -4,6 +4,14 @@ I go through the lines of a source, for EmailReader. I hold one block of the sou
 After #nextLine, `start` is the offset of the line, `stop` the offset of its line end, and `next` the offset of the next line.
 
 A line ends with LF, and a CR before it belongs to the line end. A CR alone ends a line only in a source without any LF, as Pharo writes texts.
+
+```smalltalk
+| lines |
+lines := EmailLineReader on: (EmailSource bytes: 'one' asByteArray , #[ 13 10 ] , 'two' asByteArray).
+lines nextLine. ""true""
+lines stop. ""3""
+lines next. ""5""
+```
 "
 Class {
 	#name : 'EmailLineReader',

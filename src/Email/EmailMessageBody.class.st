@@ -1,5 +1,11 @@
 "
 I am an attached message, whose type is message/rfc822 or message/global.
+
+```smalltalk
+| part |
+part := EmailPart message: (EmailMessage compose: [ :mail | mail subject: 'Inside' ]).
+part body message subject. ""'Inside'""
+```
 "
 Class {
 	#name : 'EmailMessageBody',

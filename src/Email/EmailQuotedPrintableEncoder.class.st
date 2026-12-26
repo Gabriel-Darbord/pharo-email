@@ -2,6 +2,10 @@
 I write quoted-printable in lines of at most 76 characters.
 
 I also encode what other programs change or misread at the start of a line: `From `, which a mailbox file changes, a dot, which has a meaning in SMTP, and `--`, which can start a boundary.
+
+```smalltalk
+(EmailContentEncoder encode: 'From café' utf8Encoded encoding: 'quoted-printable') asString. ""'=46rom caf=C3=A9'""
+```
 "
 Class {
 	#name : 'EmailQuotedPrintableEncoder',

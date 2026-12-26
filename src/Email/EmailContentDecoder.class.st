@@ -2,7 +2,7 @@
 I decode the content of a part, one block of bytes after the other, and write the result on a binary stream. My subclasses are the encodings of RFC 2045, and uuencode, which is older.
 
 ```smalltalk
-EmailContentDecoder decode: 'SGVsbG8=' asByteArray encoding: 'base64'. ""'Hello' asByteArray""
+EmailContentDecoder decode: 'SGVsbG8=' asByteArray encoding: 'base64'. ""#[72 101 108 108 111]""
 ```
 
 I never fail. What is wrong is given to a block, as the kind of a fault, and at most once for each kind.

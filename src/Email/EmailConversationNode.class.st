@@ -2,6 +2,14 @@
 I am a place in a conversation while EmailConversationBuilder works. My message is nil when other messages name it and nobody has it.
 
 `top` is a node above me, or me. I shorten the way to the highest node each time I go there, so the search for loops stays fast in long conversations.
+
+```smalltalk
+| first second |
+first := EmailConversationNode on: nil.
+second := EmailConversationNode on: nil.
+second moveUnder: first.
+second highest == first. ""true""
+```
 "
 Class {
 	#name : 'EmailConversationNode',

@@ -2,7 +2,7 @@
 I encode the content of a part while the message is written. I am the encoder of `7bit`, `8bit` and `binary`, which write the bytes as they are. My subclasses are quoted-printable and base64.
 
 ```smalltalk
-EmailContentEncoder encode: 'Café' utf8Encoded encoding: 'quoted-printable'. ""'Caf=C3=A9' asByteArray""
+EmailContentEncoder encode: 'Café' utf8Encoded encoding: 'quoted-printable'. ""#[67 97 102 61 67 51 61 65 57]""
 ```
 "
 Class {

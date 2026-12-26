@@ -2,6 +2,11 @@
 I read the pieces that the values of fields are made of: white space, comments, quoted strings and words. My subclasses read addresses, parameters, dates and identifiers with them.
 
 I accept what is not finished: a quoted string or a comment without an end goes up to the end of the value.
+
+```smalltalk
+EmailHeaderScanner isAtom: 'Ana'. ""true""
+EmailHeaderScanner isAtom: 'Roe, Bob'. ""false""
+```
 "
 Class {
 	#name : 'EmailHeaderScanner',

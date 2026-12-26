@@ -1,5 +1,9 @@
 "
 I write base64 in lines of 76 characters, one block of the content after the other.
+
+```smalltalk
+(EmailContentEncoder encode: 'Hello' asByteArray encoding: 'base64') asString. ""'SGVsbG8='""
+```
 "
 Class {
 	#name : 'EmailBase64Encoder',

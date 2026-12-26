@@ -2,8 +2,7 @@
 I write a field: I fold its lines at 76 characters, and encode what is not ASCII.
 
 ```smalltalk
-(EmailFieldWriter fieldNamed: 'Subject' text: 'Un café') bytes asString. ""'Subject: Un =?utf-8?Q?caf=C3=A9?=
-'""
+(EmailFieldWriter fieldNamed: 'Subject' text: 'Un café') bytes asString trimRight. ""'Subject: Un =?utf-8?B?Y2Fmw6k=?='""
 ```
 
 - A text is written with encoded words (RFC 2047). I never cut a character between two words.

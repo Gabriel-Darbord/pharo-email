@@ -1,5 +1,11 @@
 "
 I am a content that the program gave. My bytes are not encoded: they are encoded when the message is written, block by block. So a large file can be attached without being in memory.
+
+```smalltalk
+| body |
+body := EmailPlainBody on: (EmailSource bytes: 'Hello' asByteArray) segment.
+body isEncodedContent. ""false""
+```
 "
 Class {
 	#name : 'EmailPlainBody',

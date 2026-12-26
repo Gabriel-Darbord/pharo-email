@@ -4,6 +4,10 @@ I read a value with parameters, and answer an EmailParameterizedValue.
 I accept a missing semicolon, a value with spaces and without quotes, and a backslash in the name of a file: `""C:\new.txt""` keeps its backslash, because programs that write this do not know that a backslash has a meaning there.
 
 `pieces` has, for each name, the pieces of its value by number (RFC 2231, 3). A value in one piece has the number 0.
+
+```smalltalk
+(EmailParameterParser parse: 'attachment; filename*0=""long ""; filename*1=name.txt') at: 'filename'. ""'long name.txt'""
+```
 "
 Class {
 	#name : 'EmailParameterParser',

@@ -10,7 +10,7 @@ Hello') faults first.
 fault kind. ""#invalidDate""
 fault offset. ""22""
 fault line. ""2""
-fault description. ""'The date cannot be read'""
+fault description. ""'The date cannot be read: Date'""
 ```
 
 EmailFault class>>#descriptions lists the kinds. For a fault in a field, the offset is the one of the field.

@@ -14,8 +14,9 @@ Class {
 	#instVars : [
 		'reads'
 	],
-	#category : 'Email-Tests',
-	#package : 'Email-Tests'
+	#category : 'Email-Tests-Support',
+	#package : 'Email-Tests',
+	#tag : 'Support'
 }
 
 { #category : 'accessing' }

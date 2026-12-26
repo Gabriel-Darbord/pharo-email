@@ -1,5 +1,12 @@
 "
 I am a content as it was read. My bytes are still encoded, and stay in the source. The field Content-Transfer-Encoding of my part says how to decode them.
+
+```smalltalk
+| message |
+message := EmailMessage fromString: 'Content-Transfer-Encoding: base64' , String crlf , String crlf , 'SGVsbG8='.
+message body encodedSegment bytes asString. ""'SGVsbG8='""
+message content asString. ""'Hello'""
+```
 "
 Class {
 	#name : 'EmailEncodedBody',

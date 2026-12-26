@@ -14,7 +14,7 @@ this is not a field
 To: ana@example.org
 
 Hello' asByteArray.
-(EmailReader new readSource: source) to. ""an Array()""
+(EmailReader new readSource: source) to. ""#()""
 (EmailReader new skipMalformedHeaderLines; readSource: source) to size. ""1""
 ```
 "

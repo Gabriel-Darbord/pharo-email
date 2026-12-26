@@ -2,6 +2,10 @@
 I decode quoted-printable. White space at the end of a line is not a part of the data (RFC 2045, 6.7, rule 3). An `=` that starts nothing is kept as it is.
 
 `rest` is the end of the last block, when its meaning depends on the next one.
+
+```smalltalk
+(EmailContentDecoder decode: 'caf=C3=A9' asByteArray encoding: 'quoted-printable') utf8Decoded. ""'café'""
+```
 "
 Class {
 	#name : 'EmailQuotedPrintableDecoder',

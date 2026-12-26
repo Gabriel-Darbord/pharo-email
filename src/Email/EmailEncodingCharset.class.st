@@ -1,5 +1,9 @@
 "
 I am a charset that the project Encoding has. As in a browser, `iso-8859-1` is read as windows-1252, which has the same letters and more signs.
+
+```smalltalk
+(EmailCharset named: 'koi8-r') decode: #[ 240 210 201 ]. ""'При'""
+```
 "
 Class {
 	#name : 'EmailEncodingCharset',

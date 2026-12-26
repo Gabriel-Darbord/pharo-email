@@ -2,6 +2,12 @@
 I sort messages into conversations. EmailConversation class>>#from: uses me.
 
 First each message goes under the last message that it names. Then the lists in References join the messages that are missing. A link that would make a loop is left out, so wrong identifiers cannot hurt. The work grows with the number of identifiers.
+
+```smalltalk
+| message |
+message := EmailMessage compose: [ :mail | mail subject: 'Lunch?' ].
+(EmailConversationBuilder new conversationsFrom: { message }) size. ""1""
+```
 "
 Class {
 	#name : 'EmailConversationBuilder',

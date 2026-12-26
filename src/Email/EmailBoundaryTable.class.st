@@ -4,6 +4,13 @@ I know the boundaries of the multiparts that are open while a message is read, a
 A line is a delimiter when it starts with `--` and a boundary, and then has its end, a white space, or `--`. RFC 2046, 5.1.1 says that the rest of the line does not count. When two boundaries fit, the longest one is right: `--a b` is for `a b`, not for `a`.
 
 I read a line only once, whatever the number of open boundaries: I compute a hash of its start, one byte after the other, and look it up at each length that a boundary has.
+
+```smalltalk
+| message |
+message := EmailMessage fromString: (String crlf join: #( 'Content-Type: multipart/mixed; boundary=""a b""' '' '--a b' '' 'One' '--a c' '--a b--' )).
+message parts size. ""1""
+message parts first text lines last. ""'--a c'""
+```
 "
 Class {
 	#name : 'EmailBoundaryTable',

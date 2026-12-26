@@ -4,6 +4,13 @@ I am the body of a multipart: parts with a delimiter line before each, and one a
 The preamble is the text before the first delimiter, and the epilogue the text after the last one. A reader of mail does not show them. Both are segments, or nil when they are absent.
 
 My segment is what I was read from. It is nil when I am new, or when a part was added or removed: I then write all delimiters again.
+
+```smalltalk
+| message |
+message := EmailMessage fromString: (String crlf join: #( 'Content-Type: multipart/mixed; boundary=b' '' 'A note' '--b' '' 'One' '--b--' )).
+message body preamble bytes asString. ""'A note'""
+message body parts size. ""1""
+```
 "
 Class {
 	#name : 'EmailMultipartBody',

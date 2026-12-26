@@ -1,5 +1,9 @@
 "
 I read ISO-2022-KR (RFC 1557), Korean text in 7 bits. The byte 14 starts the letters of two bytes, and the byte 15 ends them. The text starts with a mark of four bytes, which is not a part of it.
+
+```smalltalk
+(EmailCharset named: 'iso-2022-kr') decode: #[ 27 36 41 67 14 48 33 15 97 ]. ""'가a'""
+```
 "
 Class {
 	#name : 'EmailIso2022KrCharset',

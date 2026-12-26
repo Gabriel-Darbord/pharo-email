@@ -1,5 +1,9 @@
 "
 I am a charset of 7 bits that has two states: ASCII, and letters of two bytes. In the second state, the bytes are those of an 8-bit encoding without their high bit. So I give the bytes their high bit again and let this encoding decode them. My subclasses know the marks that change the state.
+
+```smalltalk
+(EmailCharset named: 'hz-gb-2312') decode: 'a~{VP~}' asByteArray. ""'a中'""
+```
 "
 Class {
 	#name : 'EmailShiftedCharset',

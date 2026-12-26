@@ -6,6 +6,13 @@ I am what follows the header of a part. My subclasses are the kinds of bodies:
 - EmailPlainBody: a content that is given by the program, and encoded when it is written;
 - EmailMessageBody: a message;
 - EmailMultipartBody: several parts.
+
+```smalltalk
+| message |
+message := EmailMessage fromString: 'Subject: Hello' , String crlf , String crlf , 'Text'.
+message body isMultipart. ""false""
+message body encodedSegment size. ""4""
+```
 "
 Class {
 	#name : 'EmailBody',

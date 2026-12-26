@@ -26,7 +26,7 @@ EmailRecordingSource >> copyFrom: start to: stop [
 	^ super copyFrom: start to: stop
 ]
 
-{ #category : 'accessing' }
+{ #category : 'recording' }
 EmailRecordingSource >> forget [
 
 	reads := OrderedCollection new

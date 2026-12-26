@@ -50,7 +50,7 @@ EmailFieldWriterTest >> testEncodedWordHasWholeCharacters [
 			lines do: [ :line |
 					(line substrings: ' ') do: [ :word |
 							(word beginsWith: '=?') ifTrue: [
-								self assert: (EmailCharset utf8 decode: (self contentOfWord: word) ifInvalid: [ self fail: word ]) isNotEmpty ] ] ].
+								self denyEmpty: (EmailCharset utf8 decode: (self contentOfWord: word) ifInvalid: [ self fail: word ]) ] ] ].
 			self assert: (EmailField name: 'Subject' text: text) text equals: text ]
 ]
 

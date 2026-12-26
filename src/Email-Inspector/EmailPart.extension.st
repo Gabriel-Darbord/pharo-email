@@ -49,9 +49,9 @@ EmailPart >> inspectorLabel [
 			  stream << self contentType.
 			  self inspectorName ifNotNil: [ :name | stream << ', ' << (name truncateWithElipsisTo: 80) ].
 			  self isMultipart ifFalse: [
-					  body encodedSegment ifNotNil: [ :segment |
+					  body encodedSegment ifNotNil: [ :content |
 							  stream << ', '.
-							  segment size printOn: stream.
+							  content size printOn: stream.
 							  stream << ' bytes' ] ] ]
 ]
 

@@ -23,7 +23,7 @@ EmailFileSource class >> on: aFileReference [
 	^ self new setFile: aFileReference
 ]
 
-{ #category : 'accessing' }
+{ #category : 'enumerating' }
 EmailFileSource >> blocksFrom: start to: stop do: aBlock [
 	"Open the file once for the whole interval."
 

@@ -181,7 +181,9 @@ EmailMessage >> pictures [
 EmailMessage >> printOn: aStream [
 
 	super printOn: aStream.
-	self subject ifNotNil: [ :subject | aStream << ' ' << (subject truncateWithElipsisTo: 60) printString ]
+	self subject ifNotNil: [ :subject |
+			aStream space.
+			(subject truncateWithElipsisTo: 60) printOn: aStream ]
 ]
 
 { #category : 'private' }

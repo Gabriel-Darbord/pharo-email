@@ -4,8 +4,9 @@ I test the pages of the inspector.
 Class {
 	#name : 'EmailInspectorTest',
 	#superclass : 'EmailTestCase',
-	#category : 'Email-Tests',
-	#package : 'Email-Tests'
+	#category : 'Email-Tests-Tests',
+	#package : 'Email-Tests',
+	#tag : 'Tests'
 }
 
 { #category : 'tests' }

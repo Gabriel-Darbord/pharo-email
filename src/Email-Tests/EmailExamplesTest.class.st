@@ -8,8 +8,9 @@ A block that has no such line is not run, but it must compile.
 Class {
 	#name : 'EmailExamplesTest',
 	#superclass : 'TestCase',
-	#category : 'Email-Tests',
-	#package : 'Email-Tests'
+	#category : 'Email-Tests-Tests',
+	#package : 'Email-Tests',
+	#tag : 'Tests'
 }
 
 { #category : 'running' }

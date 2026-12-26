@@ -82,7 +82,10 @@ EmailMime4JPrinter >> printMultipart: aBody number: aString [
 
 	aBody preamble ifNotNil: [ :segment | self element: 'preamble' do: [ self printBytes: segment bytes ] ].
 	aBody parts withIndexDo: [ :each :index |
-		self element: 'body-part' do: [ self printPart: each number: aString , '_' , index printString ] ].
+			self element: 'body-part' do: [
+					self printPart: each number: ('{1}_{2}' format: {
+								 aString.
+								 index }) ] ].
 	aBody epilogue ifNotNil: [ :segment | self element: 'epilogue' do: [ self printBytes: segment bytes ] ]
 ]
 

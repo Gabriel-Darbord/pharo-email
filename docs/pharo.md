@@ -2,7 +2,8 @@
 
 Pharo has classes for mail. This page says what they do well, where they stop,
 and how to go from one to the other. The findings come from the test messages in
-[data](../data/README.md), and from messages written by both.
+[data](../data/README.md), and from messages written by both, on Pharo 13, 14 and
+15.
 
 ## In short
 

@@ -1,0 +1,87 @@
+name: CI
+
+# Every push to main and every pull request runs this workflow, so its gate
+# always reports. changes.yml tells whether the tests read what the change
+# touches; when they do not, they are skipped. The job `comparison` writes and
+# reads the same messages with Pharo and with Python, and checks signatures with
+# dkimpy. The jobs no merge waits for run in optional.yml.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.pharo == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        smalltalk: [ Pharo64-13, Pharo64-14 ]
+    name: ${{ matrix.smalltalk }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hpi-swa/setup-smalltalkCI@bd371622e26479466c994aa017a562df71b26957 # 1.6.4
+        with:
+          smalltalk-image: ${{ matrix.smalltalk }}
+      - run: smalltalkci -s ${{ matrix.smalltalk }}
+        shell: bash
+        timeout-minutes: 20
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  comparison:
+    name: Comparison with Python
+    needs: changes
+    if: needs.changes.outputs.comparison == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EMAIL_COMPARISON: ${{ github.workspace }}/comparison
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: python -m pip install --require-hashes -r scripts/signatures.txt
+      - name: Write messages and signatures with Python
+        run: |
+          python scripts/compare.py write "$EMAIL_COMPARISON"
+          python scripts/compare-signatures.py write "$EMAIL_COMPARISON"
+      - uses: hpi-swa/setup-smalltalkCI@bd371622e26479466c994aa017a562df71b26957 # 1.6.4
+        with:
+          smalltalk-image: Pharo64-14
+      - name: Read them with Pharo, and write others
+        run: smalltalkci -s Pharo64-14 .smalltalk.comparison.ston
+        shell: bash
+        timeout-minutes: 20
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compare the messages
+        run: python scripts/compare.py check "$EMAIL_COMPARISON"
+      - name: Compare the signatures
+        run: python scripts/compare-signatures.py check "$EMAIL_COMPARISON"
+
+  # The one check to require: it passes when every job above passed, or was
+  # skipped because the change touches nothing it reads. A skipped matrix job
+  # reports under its unexpanded name, so requiring the matrix's own names
+  # would wait forever.
+  gate:
+    name: All jobs passed
+    needs: [changes, build, comparison]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every job
+        run: test "${{ needs.changes.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}" = true

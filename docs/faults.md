@@ -39,7 +39,7 @@ that has faults: another program can read it in another way.
 | Kind | What is done |
 |---|---|
 | `malformedHeaderLine` | The line is kept, and nobody reads it. |
-| `missingBlankLine` | The body starts at the first line that cannot be in a header. |
+| `missingBlankLine` | The body starts at the first line that cannot be in a header. This line can be the first boundary of a multipart. |
 | `missingBoundaryParameter` | The body is a content, and has no parts. |
 | `boundaryNotFound` | The multipart has no parts. Its text is in `body preamble`. |
 | `unclosedMultipart` | The last part ends where the parent, or the message, ends. |

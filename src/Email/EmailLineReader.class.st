@@ -90,14 +90,6 @@ EmailLineReader >> findEndOfLongLine [
 	^ limit
 ]
 
-{ #category : 'private' }
-EmailLineReader >> findLineEnd [
-	"The byte that ends a line: LF when the source has one."
-
-	source blocksFrom: 0 to: limit do: [ :bytes | (bytes indexOf: 10 startingAt: 1) > 0 ifTrue: [ ^ 10 ] ].
-	^ 13
-]
-
 { #category : 'testing' }
 EmailLineReader >> isBlank [
 
@@ -161,7 +153,7 @@ EmailLineReader >> setSource: aSource [
 	limit := aSource size.
 	buffer := #[  ].
 	base := start := stop := next := previousStop := 0.
-	lineEnd := self findLineEnd
+	lineEnd := source lineEndByte
 ]
 
 { #category : 'private' }

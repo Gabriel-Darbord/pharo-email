@@ -61,5 +61,7 @@ EmailEncodedBody >> writeContentOn: aBinaryStream onFault: aBlock [
 { #category : 'writing' }
 EmailEncodedBody >> writeWith: aWriter [
 
-	aWriter copy: segment
+	part hasBinaryContent
+		ifTrue: [ aWriter copyBinary: segment ]
+		ifFalse: [ aWriter copy: segment ]
 ]

@@ -10,6 +10,9 @@ An offset counts the bytes before a place, so the first byte is at offset 0. An 
 Class {
 	#name : 'EmailSource',
 	#superclass : 'Object',
+	#instVars : [
+		'lineEndByte'
+	],
 	#category : 'Email-Sources',
 	#package : 'Email',
 	#tag : 'Sources'
@@ -49,6 +52,13 @@ EmailSource >> copyFrom: start to: stop [
 	^ self subclassResponsibility
 ]
 
+{ #category : 'private' }
+EmailSource >> findLineEnd [
+
+	self blocksFrom: 0 to: self size do: [ :bytes | (bytes indexOf: 10 startingAt: 1) > 0 ifTrue: [ ^ 10 ] ].
+	^ 13
+]
+
 { #category : 'accessing' }
 EmailSource >> from: start to: stop [
 	"A source with a part of my bytes."
@@ -68,6 +78,13 @@ EmailSource >> lineAt: anOffset [
 	^ 1 + (lineFeeds = 0
 		   ifTrue: [ returns ]
 		   ifFalse: [ lineFeeds ])
+]
+
+{ #category : 'accessing' }
+EmailSource >> lineEndByte [
+	"The byte that ends a line: LF when I have one, else CR. A CR before a LF belongs to the line end."
+
+	^ lineEndByte ifNil: [ lineEndByte := self findLineEnd ]
 ]
 
 { #category : 'accessing' }

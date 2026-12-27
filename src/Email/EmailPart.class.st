@@ -153,15 +153,14 @@ EmailPart >> attachedMessage [
 EmailPart >> attachedMessage: aMessage [
 	"Put a message in me. It must not be encoded: RFC 2046, 5.2.1. One with a header in UTF-8 has a type of its own: RFC 6532, 3.7."
 
-	| isAscii |
-	isAscii := aMessage isAscii.
+	| finder |
 	header at: 'Content-Type' put: (aMessage hasHeaderInUtf8
 			 ifTrue: [ 'message/global' ]
 			 ifFalse: [ 'message/rfc822' ]).
-	self putBody: (EmailMessageBody on: aMessage) encoding: (isAscii
-			 ifTrue: [ '7bit' ]
-			 ifFalse: [ '8bit' ]).
-	isAscii ifFalse: [ self putEightBitsAround ].
+	self readBody: (EmailMessageBody on: aMessage).
+	finder := EmailEncodingFinder lineEnd: self lineEnd.
+	body writeWith: (self writerOn: finder).
+	self putBody: body encoding: finder encoding.
 	self protectBoundariesFrom: self
 ]
 
@@ -288,10 +287,37 @@ EmailPart >> contentTypeValue [
 ]
 
 { #category : 'private' }
-EmailPart >> defaultContentType [
-	"A part of a digest is a message: RFC 2046, 5.1.5."
+EmailPart >> copyWith: aWriter [
+	"Nothing in me changed. When I come from another message, my lines can get other line ends, and a content in `binary` has no lines: RFC 2045, 2.9."
 
-	^ (parent isNotNil and: [ self isMessage not and: [ parent contentType = 'multipart/digest' ] ])
+	| offset |
+	offset := segment start.
+	(aWriter isOwnSource: segment source) ifFalse: [
+			self
+				allPartsDo: [ :each |
+						each hasBinaryContent ifTrue: [
+								| binary |
+								binary := each body encodedSegment.
+								aWriter
+									copy: segment source from: offset to: binary start;
+									copyBinary: binary.
+								offset := binary stop ] ]
+				childrenOf: [ :each | each body childrenWithoutDecoding ] ].
+	aWriter copy: segment source from: offset to: segment stop
+]
+
+{ #category : 'private' }
+EmailPart >> defaultContentType [
+	"What I am when my header does not say it."
+
+	^ self defaultContentTypeIn: (parent ifNil: [ '' ] ifNotNil: [ parent contentType ])
+]
+
+{ #category : 'private' }
+EmailPart >> defaultContentTypeIn: aString [
+	"A part of a digest is a message: RFC 2046, 5.1.5. aString is the type of what I am in."
+
+	^ (self isMessage not and: [ aString = 'multipart/digest' ])
 		  ifTrue: [ 'message/rfc822' ]
 		  ifFalse: [ 'text/plain' ]
 ]
@@ -369,10 +395,10 @@ EmailPart >> fileName: aString [
 ]
 
 { #category : 'testing' }
-EmailPart >> hasEightBits [
-	"Whether I say that some of my bytes are not ASCII."
+EmailPart >> hasBinaryContent [
+	"Whether my content was read, and is not made of lines."
 
-	^ #( '8bit' 'binary' ) includes: self contentTransferEncoding
+	^ body isEncodedContent and: [ self contentTransferEncoding = 'binary' ]
 ]
 
 { #category : 'testing' }
@@ -397,7 +423,7 @@ EmailPart >> headerIsInUtf8 [
 	carrier := self message parent.
 	(carrier isNotNil and: [ carrier contentType = 'message/rfc822' ]) ifTrue: [
 		carrier header at: 'Content-Type' put: 'message/global' ].
-	self putEightBitsAround
+	self putEncodingAround: '8bit'
 ]
 
 { #category : 'initialization' }
@@ -407,16 +433,6 @@ EmailPart >> initialize [
 	isChanged := true.
 	header := EmailHeader on: self.
 	body := EmailPlainBody on: (EmailSegment on: #[  ])
-]
-
-{ #category : 'testing' }
-EmailPart >> isAscii [
-	"Whether I am ASCII when I am written."
-
-	| stream |
-	stream := EmailNullStream new.
-	self writeOn: stream.
-	^ stream isAscii
 ]
 
 { #category : 'testing' }
@@ -447,11 +463,28 @@ EmailPart >> isMultipart [
 	^ body isMultipart
 ]
 
+{ #category : 'private' }
+EmailPart >> keepContentTypeIn: aString [
+	"I go to a part with the type aString. When my header does not say my type, and I would be something else there, it must say it."
+
+	| type |
+	type := self defaultContentType.
+	((header includes: 'Content-Type') or: [ (self defaultContentTypeIn: aString) = type ]) ifFalse: [
+		header at: 'Content-Type' put: type ]
+]
+
 { #category : 'accessing' }
 EmailPart >> lineEnd [
 	"The line end of the message that I am in."
 
 	^ parent ifNil: [ String crlf ] ifNotNil: [ parent lineEnd ]
+]
+
+{ #category : 'accessing' }
+EmailPart >> lineEndSource [
+	"The source of the message that I am in, whose bytes have its line ends already. It is nil for a new message."
+
+	^ parent ifNotNil: [ parent lineEndSource ]
 ]
 
 { #category : 'changing' }
@@ -489,8 +522,9 @@ EmailPart >> missingAndDuplicateFieldsDo: aBlock [
 
 { #category : 'private' }
 EmailPart >> moveContentTo: aPart [
-	"Give my content, and the fields that tell about it, to aPart."
+	"Give my content, and the fields that tell about it, to aPart, which is in no digest."
 
+	self keepContentTypeIn: ''.
 	header fields select: [ :each | each name asLowercase beginsWith: 'content-' ] thenDo: [ :each |
 			aPart header add: each.
 			header remove: each name ].
@@ -590,6 +624,13 @@ EmailPart >> path [
 	^ '.' join: (numbers collect: [ :number | number printString ])
 ]
 
+{ #category : 'private' }
+EmailPart >> plainEncodings [
+	"The words for a content that is not encoded. Each one allows more bytes than those before it: RFC 2045, 2.7 to 2.9."
+
+	^ #( '7bit' '8bit' 'binary' )
+]
+
 { #category : 'printing' }
 EmailPart >> printOn: aStream [
 
@@ -616,28 +657,32 @@ EmailPart >> putBody: aBody encoding: aString [
 
 	header at: 'Content-Transfer-Encoding' put: aString.
 	self readBody: aBody.
-	self changed
+	self changed.
+	self putEncodingAround: aString
 ]
 
 { #category : 'private' }
-EmailPart >> putEightBitsAround [
-	"The parts that I am in must say that not all their bytes are ASCII: RFC 2045, 6.4. An encoded message hides mine."
+EmailPart >> putEncodingAround: aString [
+	"The parts that I am in must allow all bytes that aString allows: RFC 2045, 6.4. An encoded message hides mine."
 
 	| each |
 	each := parent.
-	[ each isNil or: [ (#( '7bit' '8bit' 'binary' ) includes: each contentTransferEncoding) not ] ] whileFalse: [
-			each hasEightBits ifFalse: [ each header at: 'Content-Transfer-Encoding' put: '8bit' ].
+	[ each isNil or: [ (self plainEncodings includes: each contentTransferEncoding) not ] ] whileFalse: [
+			(self plainEncodings indexOf: each contentTransferEncoding) < (self plainEncodings indexOf: aString) ifTrue: [
+				each header at: 'Content-Transfer-Encoding' put: aString ].
 			each := each parent ]
 ]
 
 { #category : 'private' }
 EmailPart >> putMultipart: aString parameters: aDictionary body: aMultipartBody [
 
+	| encodings |
+	encodings := aMultipartBody parts collect: [ :each |
+			             each keepContentTypeIn: aString.
+			             self plainEncodings indexOf: each contentTransferEncoding ].
 	aDictionary at: 'boundary' put: aMultipartBody boundary.
 	header at: 'Content-Type' putValue: aString parameters: aDictionary.
-	self putBody: aMultipartBody encoding: ((aMultipartBody parts anySatisfy: [ :each | each hasEightBits ])
-			 ifTrue: [ '8bit' ]
-			 ifFalse: [ '7bit' ])
+	self putBody: aMultipartBody encoding: (self plainEncodings at: (encodings inject: 1 into: [ :max :each | max max: each ]))
 ]
 
 { #category : 'private' }
@@ -676,6 +721,7 @@ EmailPart >> readFrom: aSource at: anOffset [
 EmailPart >> removePart: aPart [
 	"Remove a part that is right under me."
 
+	aPart keepContentTypeIn: ''.
 	self putParts: (self parts copyWithout: aPart).
 	aPart parent: nil
 ]
@@ -816,16 +862,25 @@ EmailPart >> writeContentOn: aBinaryStream [
 
 { #category : 'writing' }
 EmailPart >> writeOn: aBinaryStream [
-	"Write me with my header. The bytes are those that I was read from, except for what changed."
+	"Write me with my header. The bytes are those that I was read from, except for what changed, and for the line ends of what comes from another message."
 
-	self writeWith: (EmailWriter on: aBinaryStream lineEnd: self lineEnd)
+	self writeWith: (self writerOn: aBinaryStream)
 ]
 
 { #category : 'writing' }
 EmailPart >> writeWith: aWriter [
 
-	isChanged ifFalse: [ ^ aWriter copy: segment ].
+	isChanged ifFalse: [ ^ self copyWith: aWriter ].
 	header writeWith: aWriter.
 	self needsBlankLine ifTrue: [ aWriter newLine ].
 	body writeWith: aWriter
+]
+
+{ #category : 'writing' }
+EmailPart >> writerOn: aBinaryStream [
+	"A writer with the line ends of the message that I am in."
+
+	^ (EmailWriter on: aBinaryStream lineEnd: self lineEnd)
+		  ownSource: self lineEndSource;
+		  yourself
 ]

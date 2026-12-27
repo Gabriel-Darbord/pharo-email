@@ -4,7 +4,7 @@ Extension { #name : 'EmailMessage' }
 EmailMessage >> bodyBytes [
 	"What follows the header, still encoded, as it is written."
 
-	^ ByteArray streamContents: [ :stream | body writeWith: (EmailWriter on: stream lineEnd: self lineEnd) ]
+	^ ByteArray streamContents: [ :stream | body writeWith: (self writerOn: stream) ]
 ]
 
 { #category : '*Email-DKIM' }

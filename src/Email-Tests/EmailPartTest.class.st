@@ -58,15 +58,53 @@ EmailPartTest >> testAttachedMessageIsWrittenAsItWas [
 
 { #category : 'tests' }
 EmailPartTest >> testAttachedMessageWithLongLinesOrOtherBytes [
-	"A message that is attached cannot be encoded (RFC 2046, 5.2.1), so its bytes stay."
+	"A message that is attached cannot be encoded (RFC 2046, 5.2.1), so its bytes stay, and the parts around it say what they are: RFC 2045, 2.7 to 2.9."
 
-	| attached message |
-	attached := EmailMessage fromBytes:
-		            ('Subject: ' , (String new: 1200 withAll: $x) , String crlf , String crlf , 'Caf') asByteArray , #[ 233 ].
-	message := EmailMessage new.
-	message attachedMessage: attached.
-	self assert: (self readAgain: message) attachedMessage asByteArray equals: attached asByteArray.
-	self assert: message contentTransferEncoding equals: '8bit'
+	{
+		('Hello' asByteArray -> '7bit').
+		(#[ 67 97 102 233 ] -> '8bit').
+		((ByteArray new: 998 withAll: 97) -> '7bit').
+		((ByteArray new: 999 withAll: 97) -> 'binary').
+		(#[ 97 0 98 ] -> 'binary').
+		(#[ 97 13 98 ] -> 'binary') } do: [ :each |
+			| attached message |
+			attached := EmailMessage fromBytes: (self crlf: 'Subject: x||') asByteArray , each key.
+			message := EmailMessage compose: [ :mail |
+					           mail
+						           text: 'Look';
+						           attachMessage: attached ].
+			self assert: message parts second contentTransferEncoding equals: each value.
+			self assert: message contentTransferEncoding equals: each value.
+			self assert: (self readAgain: message) parts second attachedMessage asByteArray equals: attached asByteArray ]
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testAttachedMessageWithOtherLineEnds [
+	"All lines of a message end in the same way. The attached message itself does not change."
+
+	| text |
+	text := 'Subject: One|X-Long: a| b||One|two|'.
+	{
+		String lf.
+		String cr.
+		String crlf } do: [ :lineEnd |
+			| attached message bytes |
+			bytes := (text copyReplaceAll: '|' with: lineEnd) asByteArray.
+			attached := EmailMessage fromBytes: bytes.
+			message := EmailMessage compose: [ :mail |
+					           mail
+						           text: 'Look';
+						           attachMessage: attached ].
+			self assert: attached asByteArray equals: bytes.
+			self assert: message parts second contentTransferEncoding equals: '7bit'.
+			self assert: (self readAgain: message) parts second attachedMessage asByteArray equals: (self crlf: text) asByteArray.
+			"The other way round."
+			message := EmailMessage fromString: 'Subject: x' , String lf , String lf , 'Look'.
+			message addPart: (EmailPart message: attached).
+			self deny: (message asByteArray includes: 13).
+			self
+				assert: (self readAgain: message) parts second attachedMessage asByteArray
+				equals: (text copyReplaceAll: '|' with: String lf) asByteArray ]
 ]
 
 { #category : 'tests' }
@@ -163,6 +201,33 @@ Content-Transfer-Encoding: base64
 			file := FileSystem memory root / 'message.eml'.
 			part saveTo: file.
 			self assert: (EmailMessage fromFile: file) subject equals: 'Edited' ]
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testEncodingAroundANewPart [
+	"All parts around it allow its bytes: RFC 2045, 6.4."
+
+	| message |
+	message := EmailMessage multipart: 'mixed' parts: { (EmailPart multipart: 'mixed' parts: { (EmailPart text: 'Look') }) }.
+	message parts first addPart: (EmailPart message: (EmailMessage fromBytes: (self crlf: 'Subject: x||') asByteArray , #[ 233 ])).
+	self assert: message contentTransferEncoding equals: '8bit'.
+	self assert: message parts first contentTransferEncoding equals: '8bit'.
+	self assert: message parts first parts first contentTransferEncoding equals: '7bit'
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testLineEndsBetweenTwoBlocks [
+	"The CR and the LF of a line end can be in two blocks of the source."
+
+	| start attached message |
+	start := 'Subject: x' , String lf , String lf.
+	-2 to: 2 do: [ :shift |
+			attached := EmailMessage fromBytes:
+				            (start , (String new: EmailSource blockSize - start size + shift withAll: $a) , String crlf , 'b'
+				             , (String with: Character cr)) asByteArray.
+			message := EmailMessage new.
+			message attachedMessage: attached.
+			self assert: (self readAgain: message) attachedMessage content equals: attached content ]
 ]
 
 { #category : 'tests' }
@@ -348,6 +413,80 @@ two --a'.
 	copy := EmailMessage fromBytes: message asByteArray.
 	self assert: copy body boundary equals: 'a'.
 	self assert: copy parts first body boundary equals: 'b'
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testPartFromAMessageWithOtherLineEnds [
+	"A content in `binary` has no lines: RFC 2045, 2.9."
+
+	| other message copy |
+	other := EmailMessage fromBytes:
+		         ('Content-Type: multipart/mixed; boundary=b||--b||One|two|--b|Content-Type: multipart/mixed; boundary=c||--c|Content-Type: image/x-raw|Content-Transfer-Encoding: binary||1|2|--c||Three|four|--c--|--b--|'
+			          copyReplaceAll: '|'
+			          with: String lf) asByteArray.
+	#( false true ) do: [ :isChanged |
+			message := EmailMessage compose: [ :mail | mail text: 'Look' ].
+			isChanged ifTrue: [ other allParts allButFirstDo: [ :each | each header at: 'X-Tag' put: 'a' ] ].
+			other parts do: [ :each | message addPart: each ].
+			copy := self readAgain: message.
+			self assert: copy contentTransferEncoding equals: '7bit'.
+			self assert: copy parts second text equals: (self crlf: 'One|two').
+			self assert: copy parts third parts first content equals: #[ 49 10 50 ].
+			self assert: copy parts third parts second text equals: (self crlf: 'Three|four') ]
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testPartOfADigest [
+	"A part of a digest without a type is a message (RFC 2046, 5.1.5), and stays one in another multipart."
+
+	| text digest message copy |
+	text := 'Content-Type: multipart/digest; boundary=b
+
+--b
+
+Subject: Inside
+
+Hello
+--b--
+'.
+	digest := self read: text.
+	message := EmailMessage compose: [ :mail | mail text: 'Look' ].
+	message addPart: digest parts first.
+	self assert: message parts second contentType equals: 'message/rfc822'.
+	self assert: (self readAgain: message) parts second attachedMessage subject equals: 'Inside'.
+	digest := self read: text.
+	digest parts first addPart: (EmailPart text: 'New').
+	copy := self readAgain: digest.
+	self assert: copy parts first contentType equals: 'multipart/mixed'.
+	self assert: copy parts first parts first attachedMessage subject equals: 'Inside'.
+	digest := self read: text.
+	message := EmailMessage multipart: 'mixed' parts: digest parts.
+	self assert: (self readAgain: message) parts first attachedMessage subject equals: 'Inside'.
+	digest := self read: text.
+	message parts first in: [ :part |
+			message removePart: part.
+			self assert: part contentType equals: 'message/rfc822' ].
+	"A digest that gets another message does not change the first one."
+	digest addPart: (EmailPart message: (EmailMessage fromString: 'Subject: Other')).
+	self deny: (digest parts first header includes: 'Content-Type').
+	self assert: (self readAgain: digest) parts first attachedMessage subject equals: 'Inside'
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testPartWithoutATypeInADigest [
+	"It is a text, and stays one."
+
+	| message digest |
+	message := self read: 'Content-Type: multipart/mixed; boundary=b
+
+--b
+
+Hello
+--b--
+'.
+	digest := EmailMessage multipart: 'digest' parts: message parts.
+	self assert: (self readAgain: digest) parts first contentType equals: 'text/plain'.
+	self assert: (self readAgain: digest) parts first text equals: 'Hello'
 ]
 
 { #category : 'tests' }

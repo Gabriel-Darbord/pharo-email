@@ -71,6 +71,51 @@ x--b1--
 ]
 
 { #category : 'tests' }
+EmailReaderTest >> testBoundaryRightAfterTheHeader [
+	"The empty line is missing, and the line that starts the body is the first delimiter."
+
+	| message |
+	message := self read: 'Content-Type: multipart/mixed; boundary=b
+--b
+Content-Type: multipart/alternative; boundary=c
+--c
+Content-Type: text/plain
+
+One
+--c
+Content-Type: text/html
+
+<p>Two</p>
+--c--
+--b
+Content-Type: message/rfc822
+
+Content-Type: multipart/mixed; boundary=d
+--d
+
+Three
+--d--
+--b--
+'.
+	self assert: (message allParts collect: [ :each | each path -> each contentType ]) equals: {
+			('' -> 'multipart/mixed').
+			('1' -> 'multipart/alternative').
+			('1.1' -> 'text/plain').
+			('1.2' -> 'text/html').
+			('2' -> 'message/rfc822').
+			('2.1' -> 'multipart/mixed').
+			('2.1.1' -> 'text/plain') }.
+	self assert: message textToShow equals: 'One'.
+	self assert: message parts second attachedMessage parts first text equals: 'Three'.
+	self assert: (message structureFaults collect: [ :each | each kind -> each line ]) equals: {
+			(#missingBlankLine -> 2).
+			(#missingBlankLine -> 4).
+			(#missingBlankLine -> 17) }.
+	message parts first parts first text: 'New'.
+	self assert: (EmailMessage fromBytes: message asByteArray) allParts size equals: 7
+]
+
+{ #category : 'tests' }
 EmailReaderTest >> testBoundaryWithTheSameStart [
 
 	| message |

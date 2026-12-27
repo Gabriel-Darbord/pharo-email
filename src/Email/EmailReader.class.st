@@ -217,6 +217,7 @@ EmailReader >> readDelimiterOf: aMultipartBody [
 
 { #category : 'reading' }
 EmailReader >> readHeaderLine [
+	"When the line starts the body, it is read again: it can be the first delimiter of a multipart, or a field of an attached message."
 
 	| header |
 	header := part header.
@@ -233,7 +234,7 @@ EmailReader >> readHeaderLine [
 		ifTrue: [
 				part addFault: #missingBlankLine at: lines start.
 				self startBodyAt: lines start headerStop: lines start.
-				isInHeader ifTrue: [ self readHeaderLine ] ]
+				self readLine ]
 		ifFalse: [
 				part addFault: #malformedHeaderLine at: lines start.
 				self keepHeaderLine ]

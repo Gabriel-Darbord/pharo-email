@@ -145,6 +145,14 @@ EmailMessage >> lineEnd: aString [
 ]
 
 { #category : 'accessing' }
+EmailMessage >> lineEndSource [
+
+	^ (lineEnd isNil or: [ segment isNil ])
+		  ifTrue: [ super lineEndSource ]
+		  ifFalse: [ segment source ]
+]
+
+{ #category : 'accessing' }
 EmailMessage >> messageId [
 	"The identifier of the message, without angle brackets, or nil."
 

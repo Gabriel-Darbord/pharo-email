@@ -59,6 +59,12 @@ end of lines. A boundary is new and random.
 A word that cannot be cut, such as a long identifier, has a longer line. No line
 can have more than 998 characters, so a longer word is refused.
 
+A message that you attach is not encoded: the standard forbids it. Its lines get
+the line ends of the new message, and all other bytes stay as they are. When it
+has bytes that are not ASCII, the parts around it say `8bit`. When it has a line
+of more than 998 bytes, a byte 0, or a CR or LF that ends no line, they say
+`binary`. Many servers refuse such a message.
+
 ## An answer
 
 `inReplyTo:` puts the new message in the conversation of another one. It does
@@ -122,7 +128,8 @@ message contentType. "'multipart/mixed'"
 ```
 
 Only what you change is written again. All other fields and parts keep their
-bytes, and the message keeps its line ends.
+bytes, and the message keeps its line ends. A part that comes from another
+message gets the line ends of this one, except in a content that is `binary`.
 
 - `text:`, `content:type:` and `file:` replace the content of a part.
 - `addPart:` and `removePart:` change the parts of a multipart.

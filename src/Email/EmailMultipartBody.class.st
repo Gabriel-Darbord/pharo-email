@@ -167,7 +167,7 @@ EmailMultipartBody >> stop: anOffset [
 EmailMultipartBody >> writeContentOn: aBinaryStream onFault: aBlock [
 	"A multipart has no content of its own."
 
-	self writeWith: (EmailWriter on: aBinaryStream lineEnd: part lineEnd)
+	self writeWith: (part writerOn: aBinaryStream)
 ]
 
 { #category : 'writing' }

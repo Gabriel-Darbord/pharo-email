@@ -78,7 +78,7 @@ EmailBase64Decoder >> finish [
 	"Two characters left give one byte and need two =, and three give two bytes and need one =."
 
 	count = 0 ifTrue: [ ^ self ].
-	count + padding < 4 ifTrue: [ self fault: #truncatedBase64 ].
+	self isComplete ifFalse: [ self fault: #truncatedBase64 ].
 	count = 2 ifTrue: [ output nextPut: (bits bitShift: -4) ].
 	count = 3 ifTrue: [
 			output
@@ -89,13 +89,10 @@ EmailBase64Decoder >> finish [
 
 { #category : 'private' }
 EmailBase64Decoder >> handleOther: aValue [
-	"The character is =, does not belong to base64, or comes after the end of the data."
+	"The character is =, does not belong to base64, or comes after the end of the data. One = more than the data needs is after the end too."
 
-	aValue = 64 ifFalse: [
-			^ self fault: (isFinished
-					   ifTrue: [ #dataAfterBase64 ]
-					   ifFalse: [ #invalidBase64 ]) ].
-	count < 2 ifTrue: [ ^ self fault: #invalidBase64 ].
+	(isFinished and: [ aValue ~= 64 or: [ self isComplete ] ]) ifTrue: [ ^ self fault: #dataAfterBase64 ].
+	(aValue ~= 64 or: [ count < 2 ]) ifTrue: [ ^ self fault: #invalidBase64 ].
 	isFinished := true.
 	padding := padding + 1
 ]
@@ -106,4 +103,11 @@ EmailBase64Decoder >> initialize [
 	super initialize.
 	bits := count := padding := 0.
 	isFinished := false
+]
+
+{ #category : 'testing' }
+EmailBase64Decoder >> isComplete [
+	"Whether the last group has its 4 characters, with the = among them."
+
+	^ count + padding = 4
 ]

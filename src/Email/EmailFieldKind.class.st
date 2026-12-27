@@ -39,6 +39,28 @@ EmailFieldKind >> check: aString onFault: aBlock [
 ]
 
 { #category : 'writing' }
+EmailFieldKind >> checkNumberOf: aCollection [
+	"Signal an error when a new field cannot have all these addresses or identifiers."
+
+	(self isRightNumber: aCollection size) ifFalse: [ EmailInvalidValue signal: 'This field has one address or identifier, and not ' , aCollection size printString ].
+	^ aCollection
+]
+
+{ #category : 'testing' }
+EmailFieldKind >> hasOneValue [
+	"Whether the field has exactly one address or one identifier."
+
+	^ false
+]
+
+{ #category : 'testing' }
+EmailFieldKind >> isRightNumber: aNumber [
+	"Whether a field of this kind can have as many addresses or identifiers."
+
+	^ self hasOneValue not or: [ aNumber = 1 ]
+]
+
+{ #category : 'writing' }
 EmailFieldKind >> write: aString with: aFieldWriter [
 
 	aFieldWriter writeText: aString

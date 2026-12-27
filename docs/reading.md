@@ -59,9 +59,14 @@ with these differences:
   program that saves the attachments does not lose it.
 - A multipart that the sender marked as an attachment is one attachment, and its
   parts are not shown.
-- In a `multipart/related`, the parameter `start` names the page (RFC 2387).
+- In a `multipart/related`, the parameter `start` names the page (RFC 2387). The
+  page is shown also when it is marked as an attachment. All other parts belong
+  to the page: they are pictures of it or attachments, and their texts are not
+  shown.
 
-A part that the page names, and that is no picture, is an attachment. Pictures of
+A picture belongs to the page when the page shows it, as in `<img src="cid:…">` or
+in a style. An address `cid:` in a text or in a link does not count. A part that
+the page names, and that is no picture, is an attachment. Pictures of
 an attached message are not used for the page.
 
 `htmlWithPictures` is what the sender wrote. It can have scripts, forms, and

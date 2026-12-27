@@ -27,13 +27,19 @@ message faults. "#()"
 - Addresses are a string, an `EmailAddress`, or a collection of them.
 - `attach:` and `picture:id:` take a file. The file is read when the message is
   written, so it can be large, and it must stay until then.
-- `attachMessage:` attaches another message.
+- `attachMessage:` attaches another message. Its type is `message/rfc822`, or
+  `message/global` when a header in it has characters in UTF-8.
 - When you call `to:`, `cc:`, `bcc:`, `from:` or `replyTo:` again, the addresses
   are added. For a field that a message has only once, such as the subject, the
   last call counts.
+- A message with several authors must say which one sent it. Without `sender:`, it
+  is the first author. `sender:` takes one address.
 - `field:put:` adds any other field. It refuses Content-Type and
-  Content-Transfer-Encoding: the composer writes them for the content.
+  Content-Transfer-Encoding: the composer writes them for the content. Dates,
+  addresses and identifiers are checked, and a date is written in the form of
+  today.
 - `messageId:` and the names of pictures have the form `left@right`.
+- A date has a year from 1900 to 9999.
 - Without `date:` and `messageId:`, the message gets the current time and a new
   identifier.
 
@@ -56,7 +62,8 @@ can have more than 998 characters, so a longer word is refused.
 ## An answer
 
 `inReplyTo:` puts the new message in the conversation of another one. It does
-not choose the addresses or the subject: your program does.
+not choose the addresses or the subject: your program does. When it is called
+again, the last message counts.
 
 ```smalltalk
 | question answer |
@@ -75,6 +82,10 @@ answer := EmailMessage compose: [ :mail |
 answer references. "#('1@example.org')"
 answer recipients first address. "'ana@example.org'"
 ```
+
+An identifier that is against the rules is left out: no correct message can have
+it. When the other message has correct ones in References, these still keep the
+answer in the conversation.
 
 ## Values that come from strangers
 

@@ -13,11 +13,12 @@ finder htmlParts first contentType. ""'text/html'""
 
 `textParts` and `htmlParts` are two ways to show the same message, in the order of the parts. A part that has only one form is in both. I do not look into attached messages: they are attachments.
 
-I do three things that JMAP does not say:
+I do these things that JMAP does not say:
 
 - A picture between two texts is in the lists of the texts, and JMAP then does not count it as an attachment. I do, because a program that saves the attachments must not lose it.
 - A multipart whose Content-Disposition is `attachment` is one attachment, and its texts are not shown.
-- The first part of a `multipart/related` is the page, unless the parameter `start` names another one (RFC 2387, 3.2).
+- The first part of a `multipart/related` is the page, unless the parameter `start` names another one (RFC 2387, 3.2). It is shown, whatever its Content-Disposition is (RFC 2387, 4). The other parts are not shown, also when one of them is a multipart with texts.
+
 "
 Class {
 	#name : 'EmailContentFinder',
@@ -49,6 +50,16 @@ EmailContentFinder >> addForm: aPart texts: textsOrNil pages: pagesOrNil [
 	aPart contentType = 'text/plain' ifTrue: [ list := textsOrNil ].
 	aPart contentType = 'text/html' ifTrue: [ list := pagesOrNil ].
 	list ifNotNil: [ list add: aPart ]
+]
+
+{ #category : 'private' }
+EmailContentFinder >> addResource: aPart [
+	"A part of a multipart/related that is not the page. The page names it, or nobody does, so its texts are not shown."
+
+	aPart allPartsDo: [ :each | (self isExpanded: each isPage: false) ifFalse: [ attachments add: each ] ] childrenOf: [ :each |
+			(self isExpanded: each isPage: false)
+				ifTrue: [ each parts ]
+				ifFalse: [ #(  ) ] ]
 ]
 
 { #category : 'private' }
@@ -92,11 +103,12 @@ EmailContentFinder >> initialize [
 ]
 
 { #category : 'testing' }
-EmailContentFinder >> isExpanded: aPart [
-	"Whether I look at the parts of aPart. A multipart that is an attachment is saved as one (RFC 2183, 2), except the message itself, which has nothing else to show, and the two halves of a file of a Mac (RFC 1740)."
+EmailContentFinder >> isExpanded: aPart isPage: aBoolean [
+	"Whether I look at the parts of aPart. A multipart that is an attachment is saved as one (RFC 2183, 2), except the message itself, which has nothing else to show, the page of a multipart/related, and the two halves of a file of a Mac (RFC 1740)."
 
 	^ aPart isMultipart and: [
-		  aPart == root or: [ aPart contentDisposition ~= 'attachment' or: [ aPart contentType = 'multipart/appledouble' ] ] ]
+		  aBoolean or: [
+			  aPart == root or: [ aPart contentDisposition ~= 'attachment' or: [ aPart contentType = 'multipart/appledouble' ] ] ] ]
 ]
 
 { #category : 'testing' }
@@ -106,15 +118,15 @@ EmailContentFinder >> isMedia: aString [
 ]
 
 { #category : 'testing' }
-EmailContentFinder >> isShown: aPart isMain: aBoolean in: aSubtype [
-	"A text with the name of a file is an attachment, except at the first place."
+EmailContentFinder >> isShown: aPart isMain: aBoolean isPage: anotherBoolean [
+	"A text with the name of a file is an attachment, except at the first place. For the page of a multipart/related, the disposition does not count: RFC 2387, 4."
 
 	| type |
 	type := aPart contentType.
-	aPart contentDisposition = 'attachment' ifTrue: [ ^ false ].
 	(#( 'text/plain' 'text/html' ) includes: type) | (self isMedia: type) ifFalse: [ ^ false ].
-	aBoolean ifTrue: [ ^ true ].
-	^ aSubtype ~= 'related' and: [ (self isMedia: type) or: [ aPart fileName isNil ] ]
+	anotherBoolean ifTrue: [ ^ true ].
+	aPart contentDisposition = 'attachment' ifTrue: [ ^ false ].
+	^ aBoolean or: [ (self isMedia: type) or: [ aPart fileName isNil ] ]
 ]
 
 { #category : 'private' }
@@ -145,29 +157,35 @@ EmailContentFinder >> search: aPart [
 EmailContentFinder >> search: aCollection main: mainPart in: aSubtype isInAlternative: aBoolean texts: textsOrNil pages: pagesOrNil [
 	"This is the function parseStructure of RFC 8621. A list is nil inside an alternative that has the other form."
 
-	| texts pages textCount pageCount |
+	| texts pages textCount pageCount isRelated |
 	texts := textsOrNil.
 	pages := pagesOrNil.
 	textCount := texts ifNil: [ 0 ] ifNotNil: [ texts size ].
 	pageCount := pages ifNil: [ 0 ] ifNotNil: [ pages size ].
+	isRelated := aSubtype = 'related'.
 	aCollection do: [ :part |
-			(self isExpanded: part)
-				ifTrue: [
-						self
-							searchMultipart: part
-							isInAlternative: aBoolean
-							texts: texts
-							pages: pages ]
+			| isMain |
+			isMain := part == mainPart.
+			(isRelated and: [ isMain not ])
+				ifTrue: [ self addResource: part ]
 				ifFalse: [
-						(self isShown: part isMain: part == mainPart in: aSubtype)
-							ifFalse: [ attachments add: part ]
+						(self isExpanded: part isPage: isRelated)
 							ifTrue: [
-									aSubtype = 'alternative'
-										ifTrue: [ self addForm: part texts: texts pages: pages ]
-										ifFalse: [
-												(aBoolean and: [ part contentType = 'text/plain' ]) ifTrue: [ pages := nil ].
-												(aBoolean and: [ part contentType = 'text/html' ]) ifTrue: [ texts := nil ].
-												self addShown: part texts: texts pages: pages ] ] ] ].
+									self
+										searchMultipart: part
+										isInAlternative: aBoolean
+										texts: texts
+										pages: pages ]
+							ifFalse: [
+									(self isShown: part isMain: isMain isPage: isRelated)
+										ifFalse: [ attachments add: part ]
+										ifTrue: [
+												aSubtype = 'alternative'
+													ifTrue: [ self addForm: part texts: texts pages: pages ]
+													ifFalse: [
+															(aBoolean and: [ part contentType = 'text/plain' ]) ifTrue: [ pages := nil ].
+															(aBoolean and: [ part contentType = 'text/html' ]) ifTrue: [ texts := nil ].
+															self addShown: part texts: texts pages: pages ] ] ] ] ].
 	(aSubtype = 'alternative' and: [ texts isNotNil and: [ pages isNotNil ] ]) ifTrue: [
 			self
 				completeTexts: texts

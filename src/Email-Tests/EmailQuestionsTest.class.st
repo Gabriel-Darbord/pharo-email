@@ -80,6 +80,27 @@ EmailQuestionsTest >> testHtmlToText [
 ]
 
 { #category : 'tests' }
+EmailQuestionsTest >> testIdentifiersInAPage [
+	"Only a place where the page shows a picture counts, and not a text, a comment or a link."
+
+	{
+		('<img src="cid:a@example.org">' -> #( 'a@example.org' )).
+		('<IMG SRC = cid:a@example.org>' -> #( 'a@example.org' )).
+		('<img src=''CID:a&#64;example.org''>' -> #( 'a@example.org' )).
+		('<img srcset="cid:a@example.org 1x, cid:b@example.org 2x">' -> #( 'a@example.org' 'b@example.org' )).
+		('<td background="cid:a@example.org">' -> #( 'a@example.org' )).
+		('<p style="background: url(cid:a@example.org)">' -> #( 'a@example.org' )).
+		('<p style="background: url(&quot;cid:a@example.org&quot;)">' -> #( 'a@example.org' )).
+		('<style>p { background: url(''cid:a@example.org'') }</style>' -> #( 'a@example.org' )).
+		('<p>acid:a@example.org cid:a@example.org</p>' -> #(  )).
+		('<img src="acid:a@example.org">' -> #(  )).
+		('<img alt="cid:a@example.org">' -> #(  )).
+		('<a href="cid:a@example.org">cid:a@example.org</a>' -> #(  )).
+		('<!-- <img src="cid:a@example.org"> -->' -> #(  )) } do: [ :each |
+		self assert: each key -> (EmailPageWriter identifiersIn: each key) asSet equals: each key -> each value asSet ]
+]
+
+{ #category : 'tests' }
 EmailQuestionsTest >> testLinkToAFile [
 	"The page has a link to the file and cannot show it, so the file is an attachment."
 
@@ -170,6 +191,34 @@ A file
 	self assert: message textToShow equals: 'Before' , String cr , 'After'.
 	self assert: message attachments size equals: 2.
 	self assert: (message htmlWithPictures includesSubstring: 'data:image/png;base64,AAEC')
+]
+
+{ #category : 'tests' }
+EmailQuestionsTest >> testPictureInAMixedMessage [
+	"The page shows the picture, so it is not there a second time after the page."
+
+	| text message |
+	text := 'Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: text/html
+
+<p>Hi<img src="cid:i@example.org"></p>
+--b
+Content-Type: image/png
+Content-ID: <i@example.org>
+Content-Transfer-Encoding: base64
+
+AQ==
+--b--
+'.
+	message := self read: text.
+	self assert: message htmlWithPictures equals: '<p>Hi<img src="data:image/png;base64,AQ=="></p>'.
+	self assert: message pictures size equals: 1.
+	self assertEmpty: message attachments.
+	message := self read: (text copyReplaceAll: 'src="cid:' with: 'alt="cid:').
+	self assert: (message htmlWithPictures includesSubstring: 'data:image/png').
+	self assert: message attachments size equals: 1
 ]
 
 { #category : 'tests' }
@@ -270,6 +319,63 @@ Content-ID: <root@example.org>
 			self assertEmpty: message attachments.
 			self assert: message htmlWithPictures equals: '<p>Hi<img src="data:image/png;base64,AQ=="></p>' ].
 	self assertEmpty: (self read: (text copyReplaceAll: '"<root@example.org>"' with: 'other@example.org')) textToShow
+]
+
+{ #category : 'tests' }
+EmailQuestionsTest >> testRelatedPageWithADisposition [
+	"RFC 2387, 4: the disposition of the page does not count in a multipart/related."
+
+	| message |
+	message := self read: 'Content-Type: multipart/related; boundary=b; start="<root@example.org>"
+
+--b
+Content-Type: image/png
+Content-ID: <i@example.org>
+Content-Transfer-Encoding: base64
+
+AQ==
+--b
+Content-Type: text/html
+Content-ID: <root@example.org>
+Content-Disposition: attachment; filename=page.html
+
+<p>Hi<img src="cid:i@example.org"></p>
+--b--
+'.
+	self assert: message textToShow equals: 'Hi'.
+	self assert: message htmlWithPictures equals: '<p>Hi<img src="data:image/png;base64,AQ=="></p>'.
+	self assertEmpty: message attachments
+]
+
+{ #category : 'tests' }
+EmailQuestionsTest >> testRelatedPartIsNotShown [
+	"Only the page of a multipart/related is shown. What another part has inside is not a text of the message, and is not lost."
+
+	| message |
+	message := self read: 'Content-Type: multipart/related; boundary=b
+
+--b
+Content-Type: text/html
+
+<p>Hi</p>
+--b
+Content-Type: multipart/alternative; boundary=c
+
+--c
+Content-Type: text/plain
+
+Hidden
+--c
+Content-Type: text/html
+
+<p>Hidden</p>
+--c--
+--b--
+'.
+	self assert: message textToShow equals: 'Hi'.
+	self deny: (message htmlWithPictures includesSubstring: 'Hidden').
+	self denyEmpty: message attachments.
+	self assert: (message attachments anySatisfy: [ :each | each content asString includesSubstring: 'Hidden' ])
 ]
 
 { #category : 'tests' }

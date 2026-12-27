@@ -124,7 +124,7 @@ EmailPart >> allPartsDo: aBlock [
 	self allPartsDo: aBlock childrenOf: [ :each | each children ]
 ]
 
-{ #category : 'private' }
+{ #category : 'enumerating' }
 EmailPart >> allPartsDo: aBlock childrenOf: anotherBlock [
 
 	| waiting |
@@ -151,12 +151,17 @@ EmailPart >> attachedMessage [
 
 { #category : 'changing' }
 EmailPart >> attachedMessage: aMessage [
-	"Put a message in me. It must not be encoded: RFC 2046, 5.2.1."
+	"Put a message in me. It must not be encoded: RFC 2046, 5.2.1. One with a header in UTF-8 has a type of its own: RFC 6532, 3.7."
 
-	header at: 'Content-Type' put: 'message/rfc822'.
-	self putBody: (EmailMessageBody on: aMessage) encoding: (aMessage isAscii
+	| isAscii |
+	isAscii := aMessage isAscii.
+	header at: 'Content-Type' put: (aMessage hasHeaderInUtf8
+			 ifTrue: [ 'message/global' ]
+			 ifFalse: [ 'message/rfc822' ]).
+	self putBody: (EmailMessageBody on: aMessage) encoding: (isAscii
 			 ifTrue: [ '7bit' ]
 			 ifFalse: [ '8bit' ]).
+	isAscii ifFalse: [ self putEightBitsAround ].
 	self protectBoundariesFrom: self
 ]
 
@@ -370,10 +375,29 @@ EmailPart >> hasEightBits [
 	^ #( '8bit' 'binary' ) includes: self contentTransferEncoding
 ]
 
+{ #category : 'testing' }
+EmailPart >> hasHeaderInUtf8 [
+	"Whether my header, or the one of a part in me, has characters in UTF-8. An attached message says it itself."
+
+	self allPartsDo: [ :each | each header isInUtf8 ifTrue: [ ^ true ] ] childrenOf: [ :each | each parts ].
+	^ false
+]
+
 { #category : 'accessing' }
 EmailPart >> header [
 
 	^ header
+]
+
+{ #category : 'changing' }
+EmailPart >> headerIsInUtf8 [
+	"A new field of mine has characters in UTF-8, so the attached message that I am in has another type: RFC 6532, 3.7."
+
+	| carrier |
+	carrier := self message parent.
+	(carrier isNotNil and: [ carrier contentType = 'message/rfc822' ]) ifTrue: [
+		carrier header at: 'Content-Type' put: 'message/global' ].
+	self putEightBitsAround
 ]
 
 { #category : 'initialization' }
@@ -593,6 +617,17 @@ EmailPart >> putBody: aBody encoding: aString [
 	header at: 'Content-Transfer-Encoding' put: aString.
 	self readBody: aBody.
 	self changed
+]
+
+{ #category : 'private' }
+EmailPart >> putEightBitsAround [
+	"The parts that I am in must say that not all their bytes are ASCII: RFC 2045, 6.4. An encoded message hides mine."
+
+	| each |
+	each := parent.
+	[ each isNil or: [ (#( '7bit' '8bit' 'binary' ) includes: each contentTransferEncoding) not ] ] whileFalse: [
+			each hasEightBits ifFalse: [ each header at: 'Content-Transfer-Encoding' put: '8bit' ].
+			each := each parent ]
 ]
 
 { #category : 'private' }

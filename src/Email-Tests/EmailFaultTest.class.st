@@ -90,6 +90,21 @@ Text
 ]
 
 { #category : 'tests' }
+EmailFaultTest >> testDatesAgainstTheRules [
+	"RFC 5322, 3.3 and 4.3. The date is still read."
+
+	| faultsOf |
+	faultsOf := [ :date | (self faultKindsOf: 'From: ana@example.org' , String cr , 'Date: ' , date) asArray ].
+	#( 'Fri, 21 Nov 1997 09:55:06 -0600' '21 Nov 1997 09:55 +0000' 'Fri, 21 Nov 97 09:55:06 EST' 'Fri, 21 Nov 1997 09:55:06 GMT (noon)'
+	   'Fri, 21 Nov 1997 09:55:06 Z' ) do: [ :each | self assert: each -> (faultsOf value: each) equals: each -> #(  ) ].
+	#( 'Fri, 21 Nov 1997 09:55:06 +0060 GMT' 'Mon, 21 Nov 1997 09:55:06 +0000' 'Tue, 21 Nov 1899 09:55:06 +0000'
+	   'Fri Nov 21 09:55:06 1997' 'Friday, 21 November 1997 09:55:06 GMT' 'Fri, 21 Nov 1997 09:55:06 +01:00'
+	   'Fri, 21 Nov 1997 09:55:06 +0000 again' ) do: [ :each |
+			self assert: (self field: 'Date' value: each) date dayOfMonth equals: 21.
+			self assert: each -> (faultsOf value: each) equals: each -> #( #invalidDate ) ]
+]
+
+{ #category : 'tests' }
 EmailFaultTest >> testEachKindHasADescription [
 
 	EmailFault descriptions associationsDo: [ :each |
@@ -139,6 +154,21 @@ Subject: y
 
 Text'
 		hasFaults: #( #duplicateField )
+]
+
+{ #category : 'tests' }
+EmailFaultTest >> testFieldsWithOneValue [
+
+	self
+		assert: 'Message-ID: <a@example.org> <b@example.org>
+
+Text'
+		hasFaults: #( #invalidIdentifier ).
+	self
+		assert: 'Sender: ana@example.org, bob@example.org
+
+Text'
+		hasFaults: #( #invalidAddress )
 ]
 
 { #category : 'tests' }
@@ -269,6 +299,23 @@ SGk*
 	self assert: fault part identicalTo: message parts first.
 	self assert: fault line equals: 6.
 	self assert: (message asByteArray copyFrom: fault offset + 1 to: fault offset + 19) asString equals: 'Content-Disposition'
+]
+
+{ #category : 'tests' }
+EmailFaultTest >> testSeveralAuthorsWithoutASender [
+	"RFC 5322, 3.6.2."
+
+	| message |
+	message := self read: 'Date: Fri, 21 Nov 1997 09:55:06 -0600
+From: ana@example.org, bob@example.org
+
+Text'.
+	self assert: (message faults collect: [ :each | each kind -> each detail ] as: Array) equals: { (#missingField -> 'Sender') }.
+	self assertEmpty: (self read: 'Date: Fri, 21 Nov 1997 09:55:06 -0600
+From: ana@example.org, bob@example.org
+Sender: bob@example.org
+
+Text') faults
 ]
 
 { #category : 'tests' }

@@ -99,6 +99,7 @@ EmailHeader >> changedBy: aField [
 	"A name such as `--b` is allowed, and is the delimiter of a multipart with the boundary `b:`."
 
 	part changed.
+	aField isInUtf8 ifTrue: [ part headerIsInUtf8 ].
 	(aField name beginsWith: '--') ifTrue: [ part protectBoundariesFrom: part ]
 ]
 
@@ -144,6 +145,13 @@ EmailHeader >> includes: aName [
 EmailHeader >> isEmpty [
 
 	^ lines isEmpty
+]
+
+{ #category : 'testing' }
+EmailHeader >> isInUtf8 [
+	"Whether a line has characters that are not ASCII, in UTF-8."
+
+	^ lines anySatisfy: [ :each | each isInUtf8 ]
 ]
 
 { #category : 'testing' }

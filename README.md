@@ -41,7 +41,7 @@ message from first displayName. "'Renée Roe'"
 message textToShow. "'See you there.'"
 message attachments first fileName. "'café.csv'"
 message attachments first text. "'one,two'"
-message faults first description. "'The date cannot be read: Date'"
+message faults first description. "'The date is against the rules: Date'"
 ```
 
 Write a message, and send it with the mail client of Pharo:

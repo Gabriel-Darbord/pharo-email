@@ -185,6 +185,46 @@ EmailPartTest >> testMessageOfAPart [
 ]
 
 { #category : 'tests' }
+EmailPartTest >> testMessageThatGetsAHeaderInUtf8 [
+	"RFC 6532, 3.7. The parts around the message say that there are other bytes than ASCII."
+
+	| address message copy |
+	address := 'zo' , (String with: (Character value: 233)) , '@example.org'.
+	message := EmailMessage compose: [ :mail |
+			           mail
+				           text: 'Look';
+				           attachMessage: (EmailMessage fromString: (self crlf: 'Subject: Tea||Hello')) ].
+	message parts second attachedMessage header at: 'To' put: address.
+	copy := self readAgain: message.
+	self assert: copy contentTransferEncoding equals: '8bit'.
+	self assert: copy parts second contentType equals: 'message/global'.
+	self assert: copy parts second contentTransferEncoding equals: '8bit'.
+	self assert: copy parts second attachedMessage to first address equals: address
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testMessageWithAHeaderInUtf8 [
+	"RFC 6532, 3.7."
+
+	| subject utf8 message copy |
+	subject := 'Caf' , (String with: (Character value: 233)).
+	utf8 := EmailMessage fromString: (self crlf: 'Subject: ' , subject , '||Hello').
+	message := EmailMessage compose: [ :mail |
+			           mail
+				           from: 'ana@example.org';
+				           text: 'Look';
+				           attachMessage: utf8;
+				           attachMessage: (EmailMessage fromString: (self crlf: 'Subject: Tea||Hello')) ].
+	copy := self readAgain: message.
+	self
+		assert: (copy parts collect: [ :each | each contentType ] as: Array)
+		equals: #( 'text/plain' 'message/global' 'message/rfc822' ).
+	self assert: copy parts second attachedMessage asByteArray equals: utf8 asByteArray.
+	self assert: copy parts second attachedMessage subject equals: subject.
+	self assertEmpty: (copy faults reject: [ :each | each kind = #missingField ])
+]
+
+{ #category : 'tests' }
 EmailPartTest >> testNamesOfFiles [
 
 	| part |
@@ -199,6 +239,35 @@ EmailPartTest >> testNamesOfFiles [
 			part fileName: each key.
 			self assert: part fileName equals: each key.
 			self assert: part safeFileName equals: each value ]
+]
+
+{ #category : 'tests' }
+EmailPartTest >> testNewLineThatIsTwoBoundaries [
+	"The boundary of the outer multipart starts with the one of the inner multipart, so one line can end both."
+
+	| message copy |
+	message := self read: 'Content-Type: multipart/mixed; boundary="b--x"
+
+--b--x
+Content-Type: multipart/mixed; boundary=b
+
+--b
+
+Hello
+--b--
+--b--x
+
+Last
+--b--x--
+'.
+	message parts first parts first text: 'one
+--b--x
+two'.
+	copy := EmailMessage fromBytes: message asByteArray.
+	self assert: copy parts size equals: 2.
+	self assert: copy parts first parts size equals: 1.
+	self assert: copy parts first parts first text lines equals: #( 'one' '--b--x' 'two' ).
+	self assert: copy parts second text equals: 'Last'
 ]
 
 { #category : 'tests' }

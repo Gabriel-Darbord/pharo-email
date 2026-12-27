@@ -24,3 +24,14 @@ EmailDateFieldKind >> check: aString onFault: aBlock [
 
 	EmailDateParser parse: aString onFault: aBlock
 ]
+
+{ #category : 'writing' }
+EmailDateFieldKind >> write: aString with: aFieldWriter [
+	"An old form of a date can be read, and is written in the new form."
+
+	| date |
+	date := EmailDateParser
+		        parse: aString
+		        onFault: [ :kind | EmailInvalidValue signal: 'This is not a date: ' , (aString printString truncateWithElipsisTo: 60) ].
+	aFieldWriter writeWords: (EmailDateParser textOf: date)
+]

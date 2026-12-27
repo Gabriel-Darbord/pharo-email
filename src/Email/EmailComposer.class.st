@@ -16,7 +16,7 @@ message contentType. ""'multipart/mixed'""
 message attachments size. ""1""
 ```
 
-I choose the structure: a page and its pictures are `multipart/related`, a text and a page are `multipart/alternative`, and attachments make a `multipart/mixed` around the rest. Without #date: and #messageId:, I take the time and a new identifier.
+I choose the structure: a page and its pictures are `multipart/related`, a text and a page are `multipart/alternative`, and attachments make a `multipart/mixed` around the rest. Without #date: and #messageId:, I take the time and a new identifier. When there are several authors and no #sender:, the first author is the sender.
 
 A message can be sent to me again. The addresses of #to:, #cc:, #bcc:, #from: and #replyTo: are added to those that I have, so no recipient is lost. For the other fields that a message can have once, and for the text and the page, the last one counts.
 "
@@ -89,17 +89,19 @@ EmailComposer >> cc: anObject [
 
 { #category : 'accessing' }
 EmailComposer >> date: aDateAndTime [
+	"The year is from 1900 on: RFC 5322, 3.3."
 
 	self putField: (EmailField name: 'Date' text: (EmailDateParser textOf: aDateAndTime))
 ]
 
 { #category : 'private' }
 EmailComposer >> field: aName addresses: anObject [
-	"The addresses are added to those that the field has."
+	"The addresses are added to those that the field has. A field without an address is not written."
 
-	| old |
-	old := (self fieldNamed: aName) ifNil: [ #(  ) ] ifNotNil: [ :field | field addressEntries ].
-	self putField: (EmailField name: aName addresses: old , (self addressesIn: anObject))
+	| old field |
+	old := (self fieldNamed: aName) ifNil: [ #(  ) ] ifNotNil: [ :found | found addressEntries ].
+	field := EmailField name: aName addresses: old , (self addressesIn: anObject).
+	field addressEntries ifNotEmpty: [ self putField: field ]
 ]
 
 { #category : 'accessing' }
@@ -133,19 +135,19 @@ EmailComposer >> html: aString [
 
 { #category : 'accessing' }
 EmailComposer >> inReplyTo: aMessage [
-	"Put the new message in the conversation of aMessage: RFC 5322, 3.6.4. An identifier that is against the rules is written as it is when it can be, because a reader finds the message with it."
+	"Put the new message in the conversation of aMessage, and in no other one: RFC 5322, 3.6.4. An identifier that is against the rules cannot be in a new message. Without it, the older ones still tell the conversation."
 
-	| identifiers identifier |
-	identifier := aMessage messageId.
-	(identifier isNil or: [ (EmailIdentifierParser isWritable: identifier) not ]) ifTrue: [ ^ self ].
-	identifiers := aMessage references ifEmpty: [
-			               aMessage inReplyTo size = 1
-				               ifTrue: [ aMessage inReplyTo ]
-				               ifFalse: [ #(  ) ] ].
-	self putField: (EmailField name: 'In-Reply-To' identifiers: { identifier }).
-	self putField: (EmailField
-			 name: 'References'
-			 identifiers: ((identifiers select: [ :each | EmailIdentifierParser isWritable: each ]) copyWith: identifier))
+	| identifier earlier references |
+	#( 'In-Reply-To' 'References' ) do: [ :each | self removeField: each ].
+	identifier := aMessage messageId ifNil: [ '' ].
+	(EmailIdentifierParser isWritable: identifier) ifTrue: [
+		self putField: (EmailField name: 'In-Reply-To' identifiers: { identifier }) ].
+	earlier := aMessage references ifEmpty: [
+			           aMessage inReplyTo size = 1
+				           ifTrue: [ aMessage inReplyTo ]
+				           ifFalse: [ #(  ) ] ].
+	references := (earlier copyWith: identifier) select: [ :each | EmailIdentifierParser isWritable: each ].
+	references ifNotEmpty: [ self putField: (EmailField name: 'References' identifiers: references) ]
 ]
 
 { #category : 'initialization' }
@@ -169,6 +171,7 @@ EmailComposer >> message [
 
 	| message |
 	(self fieldNamed: 'Date') ifNil: [ self date: DateAndTime now ].
+	(self fieldNamed: 'Sender') ifNil: [ self putSender ].
 	message := EmailMessage new.
 	self sortedFields do: [ :each | message header add: each ].
 	(message header includes: 'Message-ID') ifFalse: [
@@ -234,9 +237,23 @@ EmailComposer >> picture: aByteArray type: aString id: anIdentifier [
 EmailComposer >> putField: aField [
 	"A field that can be there once replaces the one before."
 
-	(EmailMessage new singleFields anySatisfy: [ :each | aField isNamed: each ]) ifTrue: [
-		fields removeAllSuchThat: [ :each | each isNamed: aField name ] ].
+	(EmailMessage new singleFields anySatisfy: [ :each | aField isNamed: each ]) ifTrue: [ self removeField: aField name ].
 	fields add: aField
+]
+
+{ #category : 'private' }
+EmailComposer >> putSender [
+	"A message with several authors must say which one sent it: RFC 5322, 3.6.2."
+
+	| authors |
+	authors := (self fieldNamed: 'From') ifNil: [ ^ self ] ifNotNil: [ :field | field addressEntries ].
+	authors size > 1 ifTrue: [ self sender: authors first ]
+]
+
+{ #category : 'private' }
+EmailComposer >> removeField: aName [
+
+	fields removeAllSuchThat: [ :each | each isNamed: aName ]
 ]
 
 { #category : 'addresses' }
@@ -247,7 +264,7 @@ EmailComposer >> replyTo: anObject [
 
 { #category : 'addresses' }
 EmailComposer >> sender: anObject [
-	"Who sends the message, when it is not the author, or when there are several authors."
+	"Who sends the message, when it is not the author, or when there are several authors. It is one address. Without it, the first of several authors is the sender."
 
 	self putField: (EmailField name: 'Sender' addresses: (self addressesIn: anObject))
 ]

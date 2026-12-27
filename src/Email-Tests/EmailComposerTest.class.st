@@ -97,17 +97,47 @@ EmailComposerTest >> testAnswer [
 
 { #category : 'tests' }
 EmailComposerTest >> testAnswerToABrokenMessage [
-	"The identifier is against the rules, and is what a reader finds the message with. One that no line can have is left out."
+	"An identifier that is against the rules cannot be in a new message. The others keep the answer in the conversation."
 
-	| answer |
+	#( 'missing' 'a@dept..example.org' 'a@b@example.org' ) , { ((String new: 2000 withAll: $m) , '@example.org') } do: [ :each |
+			| question answer |
+			question := EmailMessage fromString:
+				            (self crlf: 'Message-ID: <' , each , '>|References: <one@example.org> <two@dept..example.org>||').
+			answer := EmailMessage compose: [ :mail |
+					          mail
+						          from: 'bob@example.org';
+						          inReplyTo: question ].
+			self assertEmpty: answer inReplyTo.
+			self assert: answer references equals: #( 'one@example.org' ).
+			self assertEmpty: (self readAgain: answer) faults ]
+]
+
+{ #category : 'tests' }
+EmailComposerTest >> testAnswerToAnotherMessage [
+	"The last message counts, also when it has no identifier."
+
+	| first answer |
+	first := EmailMessage compose: [ :mail | mail messageId: 'one@example.org' ].
 	answer := EmailMessage compose: [ :mail |
-			          mail inReplyTo: (self read: 'Message-ID: <missing>
-References: <one@example.org>') ].
-	self assert: answer inReplyTo equals: #( 'missing' ).
-	self assert: answer references equals: #( 'one@example.org' 'missing' ).
-	answer := EmailMessage compose: [ :mail |
-		          mail inReplyTo: (EmailMessage fromString: 'Message-ID: <' , (String new: 2000 withAll: $m) , '@example.org>') ].
-	self assertEmpty: answer references
+			          mail
+				          inReplyTo: first;
+				          inReplyTo: (EmailMessage fromString: 'Subject: x') ].
+	self deny: (answer header includes: 'In-Reply-To').
+	self deny: (answer header includes: 'References')
+]
+
+{ #category : 'tests' }
+EmailComposerTest >> testDates [
+	"RFC 5322, 3.3."
+
+	| message |
+	#( 1899 10000 ) do: [ :year |
+		self should: [ EmailMessage compose: [ :mail | mail date: (DateAndTime year: year month: 1 day: 1) ] ] raise: EmailInvalidValue ].
+	#( 'Fri, 21 Nov 1997 09:55:06 +0060' 'Mon, 21 Nov 1997 09:55:06 +0000' 'Tue, 21 Nov 1899 09:55:06 +0000'
+	   'soon' ) do: [ :each |
+		self should: [ EmailMessage compose: [ :mail | mail field: 'Date' put: each ] ] raise: EmailInvalidValue ].
+	message := EmailMessage compose: [ :mail | mail field: 'Date' put: '21 Nov 97 09:55 GMT' ].
+	self assert: (message header at: 'Date') equals: 'Fri, 21 Nov 1997 09:55:00 +0000'
 ]
 
 { #category : 'tests' }
@@ -139,7 +169,10 @@ EmailComposerTest >> testInvalidIdentifiers [
 	self
 		should: [ EmailMessage compose: [ :mail | mail messageId: (String new: 1000 withAll: $m) , '@example.org' ] ]
 		raise: EmailInvalidValue.
-	self should: [ EmailMessage compose: [ :mail | mail picture: #[ 1 ] type: 'image/png' id: 'missing' ] ] raise: EmailInvalidValue
+	self should: [ EmailMessage compose: [ :mail | mail picture: #[ 1 ] type: 'image/png' id: 'missing' ] ] raise: EmailInvalidValue.
+	#( '' '<a@example.org> <b@example.org>' '<a@dept..example.org>' '<a@b@example.org>' 'a@example.org' ) do: [ :each |
+			self should: [ EmailMessage compose: [ :mail | mail field: 'Message-ID' put: each ] ] raise: EmailInvalidValue.
+			self should: [ EmailMessage new header at: 'Message-ID' put: each ] raise: EmailInvalidValue ]
 ]
 
 { #category : 'tests' }
@@ -176,6 +209,21 @@ EmailComposerTest >> testLinesAreShort [
 ]
 
 { #category : 'tests' }
+EmailComposerTest >> testNoAddress [
+	"A field without an address is not written."
+
+	| message |
+	message := EmailMessage compose: [ :mail |
+			           mail
+				           from: 'ana@example.org';
+				           to: #(  );
+				           cc: '' ].
+	self deny: (message header includes: 'To').
+	self deny: (message header includes: 'Cc').
+	self assertEmpty: message faults
+]
+
+{ #category : 'tests' }
 EmailComposerTest >> testPictureWithoutPageIsAnAttachment [
 
 	| message |
@@ -187,6 +235,31 @@ EmailComposerTest >> testPictureWithoutPageIsAnAttachment [
 			('' -> 'multipart/mixed').
 			('1' -> 'text/plain').
 			('2' -> 'image/png') }
+]
+
+{ #category : 'tests' }
+EmailComposerTest >> testSeveralAuthors [
+	"RFC 5322, 3.6.2: the field Sender must be there, and has one address."
+
+	| message |
+	message := self readAgain: (EmailMessage compose: [ :mail | mail from: 'ana@example.org, Bob <bob@example.org>' ]).
+	self assert: (message header at: 'Sender') equals: 'ana@example.org'.
+	self assertEmpty: message faults.
+	message := EmailMessage compose: [ :mail |
+			           mail
+				           sender: 'cleo@example.org';
+				           from: 'ana@example.org';
+				           from: 'bob@example.org' ].
+	self assert: (message header at: 'Sender') equals: 'cleo@example.org'.
+	message := EmailMessage compose: [ :mail | mail from: 'ana@example.org' ].
+	self deny: (message header includes: 'Sender').
+	{
+		'ana@example.org, bob@example.org'.
+		''.
+		#(  ) } do: [ :each | self should: [ EmailMessage compose: [ :mail | mail sender: each ] ] raise: EmailInvalidValue ].
+	self
+		should: [ EmailMessage compose: [ :mail | mail field: 'Sender' put: 'ana@example.org, bob@example.org' ] ]
+		raise: EmailInvalidValue
 ]
 
 { #category : 'tests' }

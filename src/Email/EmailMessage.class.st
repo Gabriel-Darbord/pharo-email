@@ -155,7 +155,7 @@ EmailMessage >> messageId [
 EmailMessage >> missingAndDuplicateFieldsDo: aBlock [
 
 	super missingAndDuplicateFieldsDo: aBlock.
-	#( 'Date' 'From' ) do: [ :name |
+	self requiredFields do: [ :name |
 			(header includes: name) ifFalse: [
 					aBlock value: (EmailFault
 							 kind: #missingField
@@ -214,6 +214,17 @@ EmailMessage >> replyTo [
 	"Where an answer goes: the addresses in Reply-To, or the authors."
 
 	^ (header addressesOf: 'Reply-To') ifEmpty: [ self from ]
+]
+
+{ #category : 'faults' }
+EmailMessage >> requiredFields [
+	"RFC 5322, 3.6. A message with several authors must say who sent it."
+
+	| author |
+	author := header fieldNamed: 'From'.
+	^ (author isNotNil and: [ author addressEntries size > 1 ])
+		  ifTrue: [ #( 'Date' 'From' 'Sender' ) ]
+		  ifFalse: [ #( 'Date' 'From' ) ]
 ]
 
 { #category : 'accessing' }

@@ -39,12 +39,13 @@ EmailFieldWriter class >> addressesFrom: aString [
 EmailFieldWriter class >> fieldNamed: aName addresses: aCollection [
 	"The collection has addresses, groups, and strings with one or more addresses."
 
-	| writer |
+	| writer entries |
 	writer := self named: aName.
-	writer writeAddresses: (aCollection flatCollect: [ :each |
-				 each isString
-					 ifTrue: [ self addressesFrom: each ]
-					 ifFalse: [ { each } ] ]).
+	entries := aCollection flatCollect: [ :each |
+			           each isString
+				           ifTrue: [ self addressesFrom: each ]
+				           ifFalse: [ { each } ] ].
+	writer writeAddresses: ((EmailFieldKind of: aName) checkNumberOf: entries).
 	^ writer field
 ]
 
@@ -53,7 +54,7 @@ EmailFieldWriter class >> fieldNamed: aName identifiers: aCollection [
 
 	| writer |
 	writer := self named: aName.
-	writer writeWords: (EmailIdentifierParser textOf: aCollection).
+	writer writeWords: (EmailIdentifierParser textOf: ((EmailFieldKind of: aName) checkNumberOf: aCollection)).
 	^ writer field
 ]
 

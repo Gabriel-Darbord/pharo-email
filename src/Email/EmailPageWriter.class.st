@@ -1,5 +1,5 @@
 "
-I write a message as one page. An address `cid:` in the page names a part of the message by its Content-ID (RFC 2392). I put the picture itself there, as an address `data:`.
+I write a message as one page. An address `cid:` in the page names a part of the message by its Content-ID (RFC 2392). I put the picture itself there, as an address `data:`. An EmailPictureScanner finds these addresses, so I change none in a text or in a link.
 
 ```smalltalk
 | message |
@@ -26,43 +26,14 @@ Class {
 	#tag : 'Questions'
 }
 
-{ #category : 'private' }
-EmailPageWriter class >> decodePercent: aString [
-	"A plus is a plus here. It is a space only in the forms of the web."
-
-	^ [ (aString copyReplaceAll: '+' with: '%2B') urlDecoded ]
-		  on: Error
-		  do: [ :error | error return: aString ]
-]
-
 { #category : 'accessing' }
 EmailPageWriter class >> identifiersIn: aString [
-	"The Content-IDs that a page names."
+	"The Content-IDs of the pictures that a page shows."
 
 	| identifiers |
 	identifiers := Set new.
-	self identifiersIn: aString do: [ :identifier :start :end | identifiers add: identifier ].
+	EmailPictureScanner scan: aString do: [ :identifier :start :end | identifiers add: identifier ].
 	^ identifiers
-]
-
-{ #category : 'private' }
-EmailPageWriter class >> identifiersIn: aString do: aBlock [
-	"Give each Content-ID to aBlock, and where the address starts and ends."
-
-	| start |
-	start := 1.
-	[ (start := aString findString: 'cid:' startingAt: start caseSensitive: false) > 0 ] whileTrue: [
-			| end |
-			end := start + 4.
-			[ end <= aString size and: [ (self isAddressEnd: (aString at: end)) not ] ] whileTrue: [ end := end + 1 ].
-			aBlock value: (self decodePercent: (aString copyFrom: start + 4 to: end - 1)) value: start value: end - 1.
-			start := end ]
-]
-
-{ #category : 'private' }
-EmailPageWriter class >> isAddressEnd: aCharacter [
-
-	^ aCharacter isSeparator or: [ '"''<>()' includes: aCharacter ]
 ]
 
 { #category : 'testing' }
@@ -103,6 +74,13 @@ EmailPageWriter >> addressOf: aPicture [
 	^ String streamContents: [ :stream | stream << 'data:' << aPicture contentType << ';base64,' << aPicture content base64Encoded ]
 ]
 
+{ #category : 'testing' }
+EmailPageWriter >> isInPage: aPart [
+	"Whether a page shows aPart by its Content-ID. It is then not shown again at its own place."
+
+	^ (pictures at: aPart contentId ifAbsent: [ nil ]) == aPart
+]
+
 { #category : 'converting' }
 EmailPageWriter >> pageOf: aMessage [
 
@@ -111,7 +89,7 @@ EmailPageWriter >> pageOf: aMessage [
 	room := self class sizeLimit.
 	^ String streamContents: [ :stream |
 			  output := stream.
-			  aMessage htmlParts do: [ :each | self writePart: each ] ]
+			  aMessage htmlParts do: [ :each | (self isInPage: each) ifFalse: [ self writePart: each ] ] ]
 ]
 
 { #category : 'private' }
@@ -126,7 +104,7 @@ EmailPageWriter >> writePage: aString [
 
 	| position |
 	position := 1.
-	self class identifiersIn: aString do: [ :identifier :start :end |
+	EmailPictureScanner scan: aString do: [ :identifier :start :end |
 			(self addressNamed: identifier) ifNotNil: [ :address |
 					output next: start - position putAll: aString startingAt: position.
 					self writeAddress: address.

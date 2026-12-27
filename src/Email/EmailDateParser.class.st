@@ -5,7 +5,7 @@ I read a date as RFC 5322, 3.3 and 4.3 have it, and answer a DateAndTime, or nil
 EmailDateParser parse: 'Fri, 21 Nov 97 09:55:06 EST'. ""1997-11-21T09:55:06-05:00""
 ```
 
-I look at what each word is and not at its place, so I also read `Fri Nov 21 09:55:06 1997`. A year of two digits is from 1950 to 2049. A zone that nobody knows counts as UTC.
+I look at what each word is and not at its place, so I also read `Fri Nov 21 09:55:06 1997`. A year of two digits is from 1950 to 2049. A zone that nobody knows counts as UTC. The block of #parse:onFault: is told when the date is not as the RFC has it, also when I can read it: another form, a wrong day of the week, a year before 1900.
 "
 Class {
 	#name : 'EmailDateParser',
@@ -15,7 +15,9 @@ Class {
 		'month',
 		'year',
 		'time',
-		'offset'
+		'offset',
+		'weekday',
+		'shape'
 	],
 	#category : 'Email-Header',
 	#package : 'Email',
@@ -24,17 +26,19 @@ Class {
 
 { #category : 'converting' }
 EmailDateParser class >> textOf: aDateAndTime [
-	"The date as it is written in a header: RFC 5322, 3.3. The names are the English ones."
+	"The date as it is written in a header: RFC 5322, 3.3. The names are the English ones. An offset has whole minutes there, and a year has 4 digits and is from 1900 on."
 
-	| minutes twoDigits |
+	| minutes date twoDigits |
 	minutes := aDateAndTime offset asSeconds rounded // 60.
+	date := aDateAndTime offset: minutes minutes.
+	(date year between: 1900 and: 9999) ifFalse: [
+		EmailInvalidValue signal: 'This cannot be the date of a message: ' , aDateAndTime printString ].
 	twoDigits := [ :number | number printPaddedWith: $0 to: 2 ].
 	^ String streamContents: [ :stream |
-			  stream << (#( 'Sun' 'Mon' 'Tue' 'Wed' 'Thu' 'Fri' 'Sat' ) at: aDateAndTime dayOfWeek) << ', '
-			  << (twoDigits value: aDateAndTime dayOfMonth) << ' '
-			  << (#( 'Jan' 'Feb' 'Mar' 'Apr' 'May' 'Jun' 'Jul' 'Aug' 'Sep' 'Oct' 'Nov' 'Dec' ) at: aDateAndTime month) << ' '
-			  << (aDateAndTime year printPaddedWith: $0 to: 4) << ' ' << (twoDigits value: aDateAndTime hour) << ':'
-			  << (twoDigits value: aDateAndTime minute) << ':' << (twoDigits value: aDateAndTime second) << (minutes < 0
+			  stream << (#( 'Sun' 'Mon' 'Tue' 'Wed' 'Thu' 'Fri' 'Sat' ) at: date dayOfWeek) << ', ' << (twoDigits value: date dayOfMonth)
+			  << ' ' << (#( 'Jan' 'Feb' 'Mar' 'Apr' 'May' 'Jun' 'Jul' 'Aug' 'Sep' 'Oct' 'Nov' 'Dec' ) at: date month) << ' '
+			  << date year printString << ' ' << (twoDigits value: date hour) << ':' << (twoDigits value: date minute) << ':'
+			  << (twoDigits value: date second) << (minutes < 0
 				   ifTrue: [ ' -' ]
 				   ifFalse: [ ' +' ]) << (twoDigits value: minutes abs // 60) << (twoDigits value: minutes abs \\ 60) ]
 ]
@@ -51,6 +55,38 @@ EmailDateParser >> afternoonOf: anArray [
 EmailDateParser >> faultKind [
 
 	^ #invalidDate
+]
+
+{ #category : 'testing' }
+EmailDateParser >> hasRightShape [
+	"Whether the words were those of RFC 5322, 3.3 and 4.3, in their order. `shape` has one letter for each: the weekday, a comma, the day, the month, the year, the time, and an offset or the name of a zone."
+
+	^ #( 'w,dmyto' 'w,dmytz' 'dmyto' 'dmytz' ) includes: shape contents
+]
+
+{ #category : 'testing' }
+EmailDateParser >> hasRightWeekday [
+
+	^ weekday isNil or: [ weekday = (Date year: year month: month day: day) dayOfWeek ]
+]
+
+{ #category : 'initialization' }
+EmailDateParser >> initialize [
+
+	super initialize.
+	shape := WriteStream on: String new
+]
+
+{ #category : 'testing' }
+EmailDateParser >> isOffset: aNumber [
+
+	^ aNumber // 100 < 24 and: [ aNumber \\ 100 < 60 ]
+]
+
+{ #category : 'accessing' }
+EmailDateParser >> months [
+
+	^ #( 'jan' 'feb' 'mar' 'apr' 'may' 'jun' 'jul' 'aug' 'sep' 'oct' 'nov' 'dec' )
 ]
 
 { #category : 'private' }
@@ -71,6 +107,15 @@ EmailDateParser >> newDate [
 		   offset: (offset ifNil: [ 0 ]) minutes) + numbers third seconds
 ]
 
+{ #category : 'private' }
+EmailDateParser >> note: aCharacter if: aBoolean [
+	"Remember what the word is, or that it is wrong."
+
+	shape nextPut: (aBoolean
+			 ifTrue: [ aCharacter ]
+			 ifFalse: [ $? ])
+]
+
 { #category : 'parsing' }
 EmailDateParser >> parse [
 
@@ -79,7 +124,7 @@ EmailDateParser >> parse [
 		self skipSeparators.
 		self atEnd ] whileFalse: [ self readWord ].
 	date := self newDate.
-	(date isNil or: [ time isNil or: [ offset isNil ] ]) ifTrue: [ self fault ].
+	(date isNotNil and: [ self hasRightShape and: [ self hasRightWeekday ] ]) ifFalse: [ self fault ].
 	^ date
 ]
 
@@ -87,13 +132,14 @@ EmailDateParser >> parse [
 EmailDateParser >> readOffset [
 	"The offset is +hhmm, in minutes. It is better than the name of a zone before it. Some old programs write +hmm. An offset that no zone can have tells nothing."
 
-	| isNegative digits number |
+	| isNegative text digits number |
 	isNegative := self next = $-.
-	digits := (self readUpToAny: self wordDelimiters) copyWithout: $:.
-	(time isNotNil and: [ (digits size between: 3 and: 4) and: [ digits isAllDigits ] ]) ifFalse: [ ^ self ].
-	digits size = 3 ifTrue: [ self fault ].
+	text := self readUpToAny: self wordDelimiters.
+	digits := text copyWithout: $:.
+	(time isNotNil and: [ (digits size between: 3 and: 4) and: [ digits isAllDigits ] ]) ifFalse: [ ^ self note: $o if: false ].
 	number := digits asInteger.
-	(number // 100 < 24 and: [ number \\ 100 < 60 ]) ifFalse: [ ^ offset := nil ].
+	self note: $o if: (text size = 4 and: [ self isOffset: number ]).
+	(self isOffset: number) ifFalse: [ ^ offset := nil ].
 	offset := number // 100 * 60 + (number \\ 100).
 	isNegative ifTrue: [ offset := offset negated ]
 ]
@@ -120,11 +166,14 @@ EmailDateParser >> readWord [
 	| word |
 	(self peek = $+ or: [ self peek = $- ]) ifTrue: [ ^ self readOffset ].
 	word := self readUpToAny: self wordDelimiters.
-	word isEmpty ifTrue: [ ^ self skip ].
+	word isEmpty ifTrue: [
+			self note: $? if: false.
+			^ self skip ].
 	word first isDigit ifFalse: [ ^ self useName: word asLowercase ].
 	word := self readRestOfTime: word.
-	(word includes: $:) ifTrue: [ ^ time := time ifNil: [ self timeFrom: (word splitOn: $:) ] ].
-	word size <= 4 ifTrue: [ self useNumber: word ]
+	(word includes: $:)
+		ifTrue: [ self useTime: (word splitOn: $:) ]
+		ifFalse: [ self useNumber: word ]
 ]
 
 { #category : 'reading' }
@@ -133,7 +182,7 @@ EmailDateParser >> skipSeparators [
 
 	[
 		self skipComments.
-		self peek = $, or: [ self peek = $- and: [ day isNil or: [ year isNil ] ] ] ] whileTrue: [ self skip ]
+		self peek = $, or: [ self peek = $- and: [ day isNil or: [ year isNil ] ] ] ] whileTrue: [ shape nextPut: self next ]
 ]
 
 { #category : 'private' }
@@ -148,33 +197,64 @@ EmailDateParser >> timeFrom: aCollection [
 	^ (numbers first < 24 and: [ numbers second < 60 and: [ numbers third <= 60 ] ]) ifTrue: [ numbers ]
 ]
 
-{ #category : 'private' }
+{ #category : 'reading' }
 EmailDateParser >> useName: aString [
-	"The name of a month, or the one of a zone after the time. The name of the day of the week tells nothing."
+	"The name of a day of the week, the one of a month, or the one of a zone after the time. The day of the week only tells whether the date is right."
 
-	| index |
-	index := #( 'jan' 'feb' 'mar' 'apr' 'may' 'jun' 'jul' 'aug' 'sep' 'oct' 'nov' 'dec' ) indexOf:
-		         (aString first: (3 min: aString size)).
-	(index > 0 and: [ month isNil ]) ifTrue: [ ^ month := index ].
-	time ifNil: [ ^ self ].
-	aString = 'pm' ifTrue: [ ^ time := self afternoonOf: time ].
-	(aString = 'am' or: [ offset isNotNil ]) ifTrue: [ ^ self ].
-	offset := self zones at: aString ifAbsent: [ nil ]
+	| start index |
+	start := aString first: (3 min: aString size).
+	time ifNotNil: [ (month isNil and: [ self months includes: start ]) ifFalse: [ ^ self useZone: aString ] ].
+	index := self months indexOf: start.
+	(index > 0 and: [ month isNil ]) ifTrue: [
+			self note: $m if: aString size = 3.
+			^ month := index ].
+	index := self weekdays indexOf: start.
+	self note: $w if: (index > 0 and: [ aString size = 3 ]).
+	index > 0 ifTrue: [ weekday := index ]
 ]
 
-{ #category : 'private' }
+{ #category : 'reading' }
 EmailDateParser >> useNumber: aString [
-	"The first short number is the day. A year of 2 or 3 digits is from an old program: RFC 5322, 4.3."
+	"The first short number is the day. A year of 2 or 3 digits is from an old program: RFC 5322, 4.3. A year of 4 digits is from 1900 on."
 
 	| number |
-	aString isAllDigits ifFalse: [ ^ self ].
+	(aString size <= 4 and: [ aString isAllDigits ]) ifFalse: [ ^ self note: $? if: false ].
 	number := aString asInteger.
-	(day isNil and: [ aString size < 3 ]) ifTrue: [ ^ day := number ].
+	(day isNil and: [ aString size < 3 ]) ifTrue: [
+			self note: $d if: true.
+			^ day := number ].
+	self note: $y if: (year isNil and: [ aString size > 1 and: [ aString size < 4 or: [ number >= 1900 ] ] ]).
 	year ifNotNil: [ ^ self ].
 	aString size = 4 ifTrue: [ ^ year := number ].
 	year := number + ((number < 50 and: [ aString size < 3 ])
 		         ifTrue: [ 2000 ]
 		         ifFalse: [ 1900 ])
+]
+
+{ #category : 'reading' }
+EmailDateParser >> useTime: aCollection [
+	"The first time counts."
+
+	| numbers |
+	numbers := self timeFrom: aCollection.
+	self note: $t if: (time isNil and: [ numbers isNotNil and: [ aCollection allSatisfy: [ :each | each size = 2 ] ] ]).
+	time ifNil: [ time := numbers ]
+]
+
+{ #category : 'reading' }
+EmailDateParser >> useZone: aString [
+	"The name of a zone, or half of the day in an old program. One letter was the zone of an army, and counts as UTC."
+
+	self note: $z if: ((self zones includesKey: aString) or: [
+			 aString size = 1 and: [ (aString first between: $a and: $z) and: [ aString first ~= $j ] ] ]).
+	aString = 'pm' ifTrue: [ ^ time := self afternoonOf: time ].
+	offset ifNil: [ offset := self zones at: aString ifAbsent: [ nil ] ]
+]
+
+{ #category : 'accessing' }
+EmailDateParser >> weekdays [
+
+	^ #( 'sun' 'mon' 'tue' 'wed' 'thu' 'fri' 'sat' )
 ]
 
 { #category : 'accessing' }

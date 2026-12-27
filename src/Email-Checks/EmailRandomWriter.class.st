@@ -187,16 +187,17 @@ EmailRandomWriter >> leafInMessage: aBoolean [
 
 { #category : 'writing' }
 EmailRandomWriter >> messageOfDepth: anInteger [
-	"A message made part by part."
+	"A message made part by part. Several authors need a sender: RFC 5322, 3.6.2."
 
 	| message pair fields |
 	message := EmailMessage new.
 	fields := OrderedDictionary new.
-	(self from: 1 to: 20) = 1 ifFalse: [
-		message header at: 'Subject' put: (fields at: 'subject' put: (self wordsFrom: 1 to: 25)) ].
+	(self from: 1 to: 20) = 1 ifFalse: [ message header at: 'Subject' put: (fields at: 'subject' put: (self wordsFrom: 1 to: 25)) ].
 	#( 'From' 'To' 'Cc' ) do: [ :name |
-		(name = 'From' or: [ (self from: 1 to: 2) = 1 ]) ifTrue: [
-			message header at: name putAddresses: (self addressesNamed: name in: fields) ] ].
+			(name = 'From' or: [ (self from: 1 to: 2) = 1 ]) ifTrue: [
+				message header at: name putAddresses: (self addressesNamed: name in: fields) ] ].
+	(message header fieldNamed: 'From') addressEntries size > 1 ifTrue: [
+		message header at: 'Sender' putAddresses: { message from first } ].
 	message header at: 'Date' put: (EmailDateParser textOf: (self dateIn: fields)).
 	message header at: 'MIME-Version' put: '1.0'.
 	pair := self partOfDepth: anInteger inMessage: true.

@@ -16,17 +16,17 @@ Class {
 { #category : 'accessing' }
 EmailAddressFieldKind class >> names [
 
-	^ #( 'from' 'sender' 'reply-to' 'to' 'cc' 'bcc' 'resent-from' 'resent-sender' 'resent-to' 'resent-cc' 'resent-bcc' 'disposition-notification-to' )
+	^ #( 'from' 'reply-to' 'to' 'cc' 'bcc' 'resent-from' 'resent-to' 'resent-cc' 'resent-bcc' 'disposition-notification-to' )
 ]
 
 { #category : 'reading' }
 EmailAddressFieldKind >> check: aString onFault: aBlock [
 
-	EmailAddressParser parse: aString onFault: aBlock
+	(self isRightNumber: (EmailAddressParser parse: aString onFault: aBlock) size) ifFalse: [ aBlock value: #invalidAddress ]
 ]
 
 { #category : 'writing' }
 EmailAddressFieldKind >> write: aString with: aFieldWriter [
 
-	aFieldWriter writeAddresses: (EmailFieldWriter addressesFrom: aString)
+	aFieldWriter writeAddresses: (self checkNumberOf: (EmailFieldWriter addressesFrom: aString))
 ]

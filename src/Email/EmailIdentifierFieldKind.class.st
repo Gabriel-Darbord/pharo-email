@@ -16,11 +16,21 @@ Class {
 { #category : 'accessing' }
 EmailIdentifierFieldKind class >> names [
 
-	^ #( 'message-id' 'in-reply-to' 'references' 'content-id' 'resent-message-id' )
+	^ #( 'in-reply-to' 'references' )
 ]
 
 { #category : 'reading' }
 EmailIdentifierFieldKind >> check: aString onFault: aBlock [
 
-	EmailIdentifierParser parse: aString onFault: aBlock
+	(self isRightNumber: (EmailIdentifierParser parse: aString onFault: aBlock) size) ifFalse: [ aBlock value: #invalidIdentifier ]
+]
+
+{ #category : 'writing' }
+EmailIdentifierFieldKind >> write: aString with: aFieldWriter [
+
+	| identifiers |
+	identifiers := EmailIdentifierParser
+		               parse: aString
+		               onFault: [ :kind | EmailInvalidValue signal: 'These are not identifiers: ' , (aString printString truncateWithElipsisTo: 60) ].
+	aFieldWriter writeWords: (EmailIdentifierParser textOf: (self checkNumberOf: identifiers))
 ]

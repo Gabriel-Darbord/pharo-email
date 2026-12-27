@@ -10,7 +10,7 @@ Hello') faults first.
 fault kind. ""#invalidDate""
 fault offset. ""22""
 fault line. ""2""
-fault description. ""'The date cannot be read: Date'""
+fault description. ""'The date is against the rules: Date'""
 ```
 
 EmailFault class>>#descriptions lists the kinds. For a fault in a field, the offset is the one of the field.
@@ -48,7 +48,7 @@ EmailFault class >> descriptions [
 		  (#invalidContentType -> 'The type of the content cannot be read').
 		  (#invalidParameter -> 'The parameters of the field are malformed').
 		  (#invalidAddress -> 'The addresses are malformed').
-		  (#invalidDate -> 'The date cannot be read').
+		  (#invalidDate -> 'The date is against the rules').
 		  (#invalidIdentifier -> 'The identifiers are malformed').
 		  (#invalidEncodedWord -> 'An encoded word is malformed').
 		  (#undecodableHeader -> 'The field has bytes that do not fit its charset').

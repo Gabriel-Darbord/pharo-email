@@ -18,7 +18,7 @@ message faults collect: [ :each | each kind ]. "#(#unclosedMultipart #invalidDat
 fault line. "2"
 fault offset. "22"
 fault part path. "''"
-fault description. "'The date cannot be read: Date'"
+fault description. "'The date is against the rules: Date'"
 message parts first content asString. "'Hello'"
 ```
 
@@ -47,20 +47,20 @@ that has faults: another program can read it in another way.
 | `tooManyEncodedMessages` | The message is a content. Ask `EmailMessage class>>#fromBytes:` to read it. |
 | `mixedLineEnds` | Both line ends are accepted. Only the first such line is noted. |
 | `longLine` | The line is read whole. Only the first such line is noted. |
-| `missingField` | The answer for this field is nil or empty. |
+| `missingField` | The answer for this field is nil or empty. A message with several authors in From needs a field Sender; without it, `sender` is the first author. |
 | `duplicateField` | The first one counts. For addresses, all of them do. |
 | `invalidContentType` | The part is `text/plain`, or what the standard says for its place. |
 | `invalidParameter` | The parameters that can be read are kept. |
-| `invalidAddress` | The addresses that can be read are kept. |
-| `invalidDate` | The date is what can be read, or nil. A time zone that cannot exist is read as UTC. |
-| `invalidIdentifier` | The identifiers that can be read are kept. |
+| `invalidAddress` | The addresses that can be read are kept. Sender must have one address. |
+| `invalidDate` | The date is what can be read, or nil. The fault is also there for a wrong day of the week, a year before 1900, and a form that the standard does not have. A time zone that cannot exist is read as UTC. |
+| `invalidIdentifier` | The identifiers that can be read are kept. Message-ID must have one. |
 | `invalidEncodedWord` | The word stays as it is written. |
 | `undecodableHeader` | Raw bytes are read as windows-1252. In an encoded word, U+FFFD is in place of wrong bytes. |
 | `unknownCharset` | The text is read as UTF-8 when its bytes fit, else as windows-1252. |
 | `unknownEncoding` | The content has the bytes as they are. |
 | `invalidBase64` | The wrong characters are skipped. |
 | `truncatedBase64` | The bytes that are complete are kept. A missing `=` at the end is this fault too. |
-| `dataAfterBase64` | What follows the end is dropped. |
+| `dataAfterBase64` | What follows the end is dropped. One `=` too many is this fault too. |
 | `invalidQuotedPrintable` | The `=` stays in the content. |
 | `truncatedQuotedPrintable` | The `=` at the very end is dropped: the end of its line was lost. |
 | `invalidUuencode` | The lines that can be read are kept. |

@@ -37,19 +37,27 @@ EmailBoundaryTable >> add: aMultipartBody [
 ]
 
 { #category : 'accessing' }
-EmailBoundaryTable >> bodyDelimitedBy: aLineReader [
-	"The multipart whose delimiter the line is, or nil. #isClosing then tells which of the two delimiters it is."
+EmailBoundaryTable >> bodiesDelimitedBy: aLineReader do: aBlock [
+	"Give each multipart whose delimiter the line can be to aBlock, the one with the longest boundary last. When a program changes one of these boundaries, the line is still a delimiter of the others."
 
-	| hash found |
-	longest = 0 ifTrue: [ ^ nil ].
-	((aLineReader byteAt: 0) = 45 and: [ (aLineReader byteAt: 1) = 45 ]) ifFalse: [ ^ nil ].
+	| hash |
+	longest = 0 ifTrue: [ ^ self ].
+	((aLineReader byteAt: 0) = 45 and: [ (aLineReader byteAt: 1) = 45 ]) ifFalse: [ ^ self ].
 	hash := 0.
 	1 to: longest do: [ :length |
 			| byte |
-			(byte := aLineReader byteAt: length + 1) < 0 ifTrue: [ ^ found ].
+			(byte := aLineReader byteAt: length + 1) < 0 ifTrue: [ ^ self ].
 			hash := self hash: hash with: byte.
 			(self bodyWithHash: hash length: length) ifNotNil: [ :body |
-				(self isDelimiter: aLineReader of: body) ifTrue: [ found := body ] ] ].
+				(self isDelimiter: aLineReader of: body) ifTrue: [ aBlock value: body ] ] ]
+]
+
+{ #category : 'accessing' }
+EmailBoundaryTable >> bodyDelimitedBy: aLineReader [
+	"The multipart whose delimiter the line is, or nil. #isClosing then tells which of the two delimiters it is."
+
+	| found |
+	self bodiesDelimitedBy: aLineReader do: [ :body | found := body ].
 	^ found
 ]
 

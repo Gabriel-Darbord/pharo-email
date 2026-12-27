@@ -5,7 +5,7 @@ I read the identifiers of messages in Message-ID, In-Reply-To, References and Co
 EmailIdentifierParser parse: '<1@example.org> <2@example.org>'. ""#('1@example.org' '2@example.org')""
 ```
 
-Old programs write words in In-Reply-To. I leave out a word that has no `@`.
+Old programs write words in In-Reply-To. I leave out a word that has no `@`. My class side writes identifiers, and refuses those that are against RFC 5322, 3.6.4.
 "
 Class {
 	#name : 'EmailIdentifierParser',
@@ -17,32 +17,29 @@ Class {
 
 { #category : 'converting' }
 EmailIdentifierParser class >> checkedIdentifier: aString [
-	"Signal an error when aString cannot be the identifier of something new: RFC 5322, 3.6.4. It looks like an address."
+	"Signal an error when aString cannot be in a new field."
 
-	| address |
-	address := EmailAddress displayName: nil localPart: (aString copyUpToLast: $@) domain: (aString copyAfterLast: $@).
-	(address isDotAtom and: [ address hasValidDomain ]) ifFalse: [
-		EmailInvalidValue signal: 'This cannot be an identifier: ' , aString printString ].
+	(self isWritable: aString) ifFalse: [
+		EmailInvalidValue signal: 'This cannot be an identifier: ' , (aString printString truncateWithElipsisTo: 60) ].
 	^ aString
 ]
 
 { #category : 'testing' }
 EmailIdentifierParser class >> isWritable: aString [
-	"Whether aString can be between angle brackets on one line. The identifier of a message of somebody else can be against the rules, and an answer names it as it is."
+	"Whether aString follows RFC 5322, 3.6.4, and fits on one line between angle brackets. It looks like an address."
 
-	^ aString isNotEmpty and: [
-			  aString utf8Encoded size < (EmailFieldWriter lineLimit - 2) and: [
-				  aString allSatisfy: [ :each | each asInteger > 32 and: [ each asInteger ~= 127 and: [ ('<>' includes: each) not ] ] ] ] ]
+	| address |
+	address := EmailAddress displayName: nil localPart: (aString copyUpToLast: $@) domain: (aString copyAfterLast: $@).
+	^ address isDotAtom and: [ address hasValidDomain and: [ aString utf8Encoded size < (EmailFieldWriter lineLimit - 2) ] ]
 ]
 
 { #category : 'converting' }
 EmailIdentifierParser class >> textOf: aCollection [
-	"The identifiers as they are written in a header."
+	"The identifiers as they are written in a header. A field without one is wrong."
 
-	aCollection do: [ :each |
-			(self isWritable: each) ifFalse: [
-				EmailInvalidValue signal: 'This cannot be an identifier: ' , (each printString truncateWithElipsisTo: 60) ] ].
-	^ String streamContents: [ :stream | aCollection do: [ :each | stream << '<' << each << '>' ] separatedBy: [ stream space ] ]
+	aCollection ifEmpty: [ EmailInvalidValue signal: 'There is no identifier' ].
+	^ String streamContents: [ :stream |
+		  aCollection do: [ :each | stream << '<' << (self checkedIdentifier: each) << '>' ] separatedBy: [ stream space ] ]
 ]
 
 { #category : 'accessing' }
@@ -52,12 +49,13 @@ EmailIdentifierParser >> faultKind [
 ]
 
 { #category : 'testing' }
-EmailIdentifierParser >> hasBothSides: aString [
-	"RFC 5322, 3.6.4 asks for something before and after the @."
+EmailIdentifierParser >> isCorrect: aString [
+	"RFC 5322, 3.6.4. In an old message, the left side can be in quotes: 4.5.4."
 
-	| index |
-	index := aString indexOf: $@.
-	^ index > 1 and: [ index < aString size ]
+	| left address |
+	left := aString copyUpToLast: $@.
+	address := EmailAddress displayName: nil localPart: left domain: (aString copyAfterLast: $@).
+	^ address hasValidDomain and: [ address isDotAtom or: [ left size > 1 and: [ left first = $" and: [ left last = $" ] ] ] ]
 ]
 
 { #category : 'parsing' }
@@ -76,7 +74,7 @@ EmailIdentifierParser >> readIdentifierOn: aStream [
 	self peek = $< ifFalse: [ ^ self readWordOn: aStream ].
 	self skip.
 	text := (self readUpToAny: '<>') reject: [ :each | self isSpace: each ].
-	(self hasBothSides: text) ifFalse: [ self fault ].
+	(self isCorrect: text) ifFalse: [ self fault ].
 	self peek = $>
 		ifTrue: [ self skip ]
 		ifFalse: [ self fault ].

@@ -53,8 +53,9 @@ EmailBoundaryFinder >> byteAt: anIndex [
 
 { #category : 'private' }
 EmailBoundaryFinder >> endLine [
+	"A line can be a delimiter of several multiparts: `--b--x--` is one for `b--x` and for `b`."
 
-	(table bodyDelimitedBy: self) ifNotNil: [ :body | boundaries add: body boundary ].
+	table bodiesDelimitedBy: self do: [ :body | boundaries add: body boundary ].
 	lineSize := 0
 ]
 

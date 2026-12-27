@@ -344,7 +344,10 @@ class Writer:
             message["Subject"] = fields["subject"] = subject
         for name in ("From", "To", "Cc"):
             if name == "From" or self.random.randrange(2):
-                message[name], fields[name.lower()] = self.addresses()
+                values, fields[name.lower()] = self.addresses()
+                message[name] = values
+                if name == "From" and len(values) > 1:
+                    message["Sender"] = values[0]
         zone = datetime.timezone(datetime.timedelta(minutes=self.random.randrange(-12 * 60, 14 * 60, 15)))
         moment = datetime.datetime.fromtimestamp(self.random.randrange(0, 4_000_000_000), zone)
         message["Date"] = moment

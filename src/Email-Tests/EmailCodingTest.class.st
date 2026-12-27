@@ -41,11 +41,21 @@ EmailCodingTest >> testBase64 [
 
 { #category : 'tests' }
 EmailCodingTest >> testBase64Faults [
+	"RFC 4648, 4: a group of four characters has at most two `=`, and only as many as it needs. After whole groups, one is a wrong character."
 
-	self assert: (self faultsIn: 'SGk=' encoding: 'base64') equals: #(  ).
-	self assert: (self faultsIn: 'SGk' encoding: 'base64') equals: #( #truncatedBase64 ).
-	self assert: (self faultsIn: 'S*Gk=' encoding: 'base64') equals: #( #invalidBase64 ).
-	self assert: (self faultsIn: 'SGk=SGk=' encoding: 'base64') equals: #( #dataAfterBase64 )
+	{
+		('SGk=' -> #(  )).
+		('SGk' -> #( #truncatedBase64 )).
+		('S*Gk=' -> #( #invalidBase64 )).
+		('SGk=SGk=' -> #( #dataAfterBase64 )).
+		('QQ==' -> #(  )).
+		('QQ=' -> #( #truncatedBase64 )).
+		('QQ===' -> #( #dataAfterBase64 )).
+		('QQ======' -> #( #dataAfterBase64 )).
+		('QUI==' -> #( #dataAfterBase64 )).
+		('QUJD' -> #(  )).
+		('QUJD=' -> #( #invalidBase64 )) } do: [ :each |
+		self assert: each key -> (self faultsIn: each key encoding: 'base64') asArray equals: each ]
 ]
 
 { #category : 'tests' }

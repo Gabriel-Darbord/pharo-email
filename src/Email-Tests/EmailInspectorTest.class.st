@@ -55,7 +55,7 @@ EmailInspectorTest >> testFaults [
 Date: soon
 
 Text') inspectorFaults: SpPresenter new.
-	self assert: (self rowsOf: table) equals: #( #( '' '2' 'The date cannot be read: Date' ) )
+	self assert: (self rowsOf: table) equals: #( #( '' '2' 'The date is against the rules: Date' ) )
 ]
 
 { #category : 'tests' }

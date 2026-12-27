@@ -27,6 +27,20 @@ EmailHeaderLine >> isField [
 	^ false
 ]
 
+{ #category : 'testing' }
+EmailHeaderLine >> isInUtf8 [
+	"Whether I have characters that are not ASCII, in UTF-8: RFC 6532."
+
+	| bytes |
+	bytes := self bytes.
+	(bytes allSatisfy: [ :each | each < 128 ]) ifTrue: [ ^ false ].
+	^ [
+		  TextEncoding utf8 decodeStrictly: bytes.
+		  true ]
+		  on: TextMalformedBytes
+		  do: [ :error | error return: false ]
+]
+
 { #category : 'writing' }
 EmailHeaderLine >> writeWith: aWriter [
 	"The last line of a header can be without a line end."
